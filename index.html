@@ -18,11 +18,12 @@
   #lives { display: inline-flex; gap: 6px; align-items: center; }
   .life-pip { display: inline-flex; align-items: center; filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--background) 75%, transparent)); }
   .life-pip svg { width: 32px; height: 11px; display: block; }
-  #boss-bar-wrap { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); width: min(320px, 42vw); pointer-events: none; display: none; text-align: center; z-index: 5; }
-  #boss-bar-wrap.show { display: block; }
-  #boss-bar-title { font-size: 12px; letter-spacing: 3px; color: var(--red); margin-bottom: 4px; font-weight: 700; }
-  #boss-bar-track { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--background) 70%, var(--muted)); border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); overflow: hidden; }
-  #boss-bar-fill { height: 100%; width: 100%; background: var(--red); transition: width 0.15s ease-out; }
+  #boss-bar-wrap { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); display: none; flex-direction: column; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 10px; background: color-mix(in srgb, var(--background) 82%, transparent); border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); pointer-events: none; z-index: 5; }
+  #boss-bar-wrap.show { display: flex; }
+  #boss-bar-title { font-size: 13px; letter-spacing: 3px; color: var(--red); font-weight: 800; }
+  #boss-bar-track { width: 16px; height: min(320px, 48vh); border-radius: 8px; background: color-mix(in srgb, var(--background) 70%, var(--muted)); border: 1px solid color-mix(in srgb, var(--red) 55%, transparent); overflow: hidden; display: flex; align-items: flex-end; }
+  #boss-bar-fill { width: 100%; height: 100%; background: linear-gradient(to top, var(--red), var(--orange)); transition: height 0.16s ease-out; }
+  #boss-bar-hp { font-size: 12px; font-weight: 700; color: var(--foreground); letter-spacing: 1px; }
   #banner { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 28px; border-radius: 10px; background: color-mix(in srgb, var(--background) 86%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.22s; z-index: 4; }
   #banner.show { opacity: 1; }
   #banner-main { font-size: 28px; font-weight: 700; letter-spacing: 3px; color: var(--accent); }
@@ -67,8 +68,9 @@
 </div>
 
 <div id="boss-bar-wrap">
-  <div id="boss-bar-title">DOH — DIMENSION FORTRESS</div>
+  <div id="boss-bar-title">DOH</div>
   <div id="boss-bar-track"><div id="boss-bar-fill"></div></div>
+  <div id="boss-bar-hp">16/16</div>
 </div>
 
 <div id="banner">
@@ -1184,27 +1186,77 @@ function makeCapsuleTexture(letter, baseColor) {
   c.width = 256; c.height = 128;
   const ctx = c.getContext('2d');
   const col = new THREE.Color(baseColor);
-  const darkCol = col.clone().lerp(new THREE.Color(PALETTE.background), 0.55);
-  const bandCol = col.clone().lerp(new THREE.Color('#ffffff'), _light ? 0.1 : 0.25);
+  const brightCol = col.clone().lerp(new THREE.Color('#ffffff'), _light ? 0.18 : 0.34);
+  const deepCol = col.clone().lerp(new THREE.Color('#000000'), 0.36);
+  const capHi = mixHex(PALETTE.foreground, '#ffffff', _light ? 0.35 : 0.60).getStyle();
+  const capLo = mixHex(PALETTE.muted, PALETTE.background, _light ? 0.12 : 0.28).getStyle();
 
-  ctx.fillStyle = darkCol.getStyle();
-  ctx.fillRect(0, 0, 256, 128);
-  ctx.fillStyle = col.getStyle();
-  ctx.fillRect(0, 22, 256, 84);
-  ctx.fillStyle = bandCol.getStyle();
-  ctx.fillRect(0, 32, 256, 12);
+  // Metallic silver endcaps (top & bottom of capsule UV)
+  const capGradTop = ctx.createLinearGradient(0, 0, 0, 26);
+  capGradTop.addColorStop(0, capLo);
+  capGradTop.addColorStop(0.55, capHi);
+  capGradTop.addColorStop(1, capLo);
+  ctx.fillStyle = capGradTop;
+  ctx.fillRect(0, 0, 256, 26);
 
-  // Repeat letter around cylinder circumference so it reads from every rotation angle
-  ctx.font = 'bold 58px ui-monospace, monospace';
+  const capGradBot = ctx.createLinearGradient(0, 102, 0, 128);
+  capGradBot.addColorStop(0, capLo);
+  capGradBot.addColorStop(0.45, capHi);
+  capGradBot.addColorStop(1, capLo);
+  ctx.fillStyle = capGradBot;
+  ctx.fillRect(0, 102, 256, 26);
+
+  // Rich glossy saturated barrel body
+  const bodyGrad = ctx.createLinearGradient(0, 26, 0, 102);
+  bodyGrad.addColorStop(0.00, deepCol.getStyle());
+  bodyGrad.addColorStop(0.18, brightCol.getStyle());
+  bodyGrad.addColorStop(0.52, col.getStyle());
+  bodyGrad.addColorStop(0.86, deepCol.getStyle());
+  bodyGrad.addColorStop(1.00, '#000000');
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(0, 26, 256, 76);
+
+  // Crisp metallic seam grooves & specular gloss highlight band
+  ctx.fillStyle = 'rgba(0,0,0,0.68)';
+  ctx.fillRect(0, 24, 256, 3.5);
+  ctx.fillRect(0, 100.5, 256, 3.5);
+  ctx.fillStyle = 'rgba(255,255,255,0.42)';
+  ctx.fillRect(0, 33, 256, 8);
+
+  // High-contrast bold letter repeated around circumference with dark outline
+  ctx.font = '900 54px ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
   const textCol = _light && baseColor === PALETTE.foreground ? PALETTE.background : '#ffffff';
   for (const x of [64, 192]) {
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillText(letter, x + 2, 66);
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 7;
+    ctx.strokeText(letter, x, 65);
     ctx.fillStyle = textCol;
-    ctx.fillText(letter, x, 64);
+    ctx.fillText(letter, x, 65);
   }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeDropShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.save();
+  ctx.translate(64, 32);
+  ctx.scale(1, 0.5);
+  const g = ctx.createRadialGradient(0, 0, 8, 0, 0, 56);
+  g.addColorStop(0, 'rgba(0,0,0,0.68)');
+  g.addColorStop(0.52, 'rgba(0,0,0,0.36)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1515,13 +1567,13 @@ let floorMesh, floorTextures, brickGeo, brickMats, silverDamagedMat, brickFlashM
 let paddleGroup, paddleBody, paddleCore, paddleCoreMat, paddleLeftCap, paddleRightCap, paddleLeftGun, paddleRightGun;
 let paddleLeftBarrel, paddleRightBarrel, paddleLeftFlash, paddleRightFlash, laserEmitterMat, laserFlashMat;
 let ballGeo, ballMat, trailGeo, trailMat;
-let capsuleGeo, capsuleMats = {};
+let capsuleGeo, capsuleMats = {}, capsuleShadowGeo, capsuleShadowMat;
 let laserGeo, laserMat;
 let enemyGeos = [], enemyMats = [];
 let boomRingGeo, boomOrbGeo, boomShardGeo, explosions = [];
 let enemyPortals = [];
 let warpGateBar, warpGateGlowMat;
-let bossGroup, bossHeadMat, bossEyeLeft, bossEyeRight, bossMouthMat, bossMouthMesh, bossAuraMesh, bossBoltGeo, bossBoltMat;
+let bossGroup, bossHeadMat, bossEyeLeft, bossEyeRight, bossMouthMat, bossMouthMesh, bossBoltGeo, bossBoltMat;
 let particleSystem, particlePos, particleCol, particles = [];
 let starFieldFar, starFieldNear, spacePlanet, spaceRing, spaceMoon, shootingStar, shootingState;
 
@@ -1693,7 +1745,8 @@ function updateHUD() {
   const bossWrap = $('boss-bar-wrap');
   if (boss && roundIndex === STAGES.length - 1) {
     bossWrap.classList.add('show');
-    $('boss-bar-fill').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+    $('boss-bar-fill').style.height = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+    $('boss-bar-hp').textContent = `${Math.max(0, boss.hp)}/${boss.maxHp}`;
   } else {
     bossWrap.classList.remove('show');
   }
@@ -2333,17 +2386,22 @@ function build() {
   trailGeo = new THREE.SphereGeometry(BALL_R * 0.65, 10, 8);
   trailMat = new THREE.MeshBasicMaterial({ color: PALETTE.accent, transparent: true, opacity: 0.34 });
 
-  // --- Capsules (All 7 types) ---
-  capsuleGeo = new THREE.CapsuleGeometry(0.24, 0.56, 8, 16);
+  // --- Capsules (All 7 types, glossy metallic-capped pills + soft hovering ground drop shadow) ---
+  capsuleGeo = new THREE.CapsuleGeometry(0.26, 0.62, 10, 18);
   capsuleGeo.rotateZ(Math.PI / 2);
   for (const def of CAPSULE_TYPES) {
     const col = PALETTE[def.colorKey];
     capsuleMats[def.id] = new THREE.MeshStandardMaterial({
       map: makeCapsuleTexture(def.id, col),
-      emissive: col, emissiveIntensity: _light ? 0.10 : 0.38,
-      roughness: 0.25, metalness: 0.25,
+      emissive: col, emissiveIntensity: _light ? 0.06 : 0.24,
+      roughness: 0.16, metalness: 0.22,
     });
   }
+  capsuleShadowGeo = new THREE.PlaneGeometry(1.38, 0.72);
+  capsuleShadowGeo.rotateX(-Math.PI / 2);
+  capsuleShadowMat = new THREE.MeshBasicMaterial({
+    map: makeDropShadowTexture(), transparent: true, opacity: _light ? 0.55 : 0.85, depthWrite: false,
+  });
 
   // --- Laser Bolts ---
   laserGeo = new THREE.CylinderGeometry(0.028, 0.058, 0.86, 10);
@@ -2424,18 +2482,6 @@ function build() {
   bossMouthMesh.position.set(0, 1.00, 1.85);
   bossGroup.add(bossMouthMesh);
 
-  // Orbiting cyber aura ring around DOH
-  bossAuraMesh = new THREE.Mesh(
-    new THREE.TorusGeometry(3.7, 0.08, 10, 48),
-    new THREE.MeshStandardMaterial({
-      color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: _light ? 0.25 : 0.9,
-      transparent: true, opacity: 0.7,
-    }),
-  );
-  bossAuraMesh.rotation.x = Math.PI / 2;
-  bossAuraMesh.position.y = 0.25;
-  bossGroup.add(bossAuraMesh);
-
   bossGroup.position.set(0, 1.15, -4.6);
   bossGroup.visible = false;
   scene.add(bossGroup);
@@ -2508,7 +2554,7 @@ function clearEntities() {
     for (const tm of ball.trailMeshes) scene.remove(tm);
   }
   balls = [];
-  for (const c of capsules) scene.remove(c.mesh);
+  for (const c of capsules) { scene.remove(c.mesh); if (c.shadow) scene.remove(c.shadow); }
   capsules = [];
   for (const l of lasers) scene.remove(l.mesh);
   lasers = [];
@@ -2744,10 +2790,13 @@ function maybeDropCapsule(x, z) {
   if (picked.id === 'P') { stageDroppedP = true; lifeCooldownStages = 3; }
 
   const mesh = new THREE.Mesh(capsuleGeo, capsuleMats[picked.id]);
-  mesh.position.set(x, 0.34, z);
+  mesh.position.set(x, 0.74, z);
   mesh.castShadow = true;
   scene.add(mesh);
-  capsules.push({ mesh, x, z, type: picked.id });
+  const shadow = new THREE.Mesh(capsuleShadowGeo, capsuleShadowMat);
+  shadow.position.set(x - 0.18, 0.024, z - 0.22);
+  scene.add(shadow);
+  capsules.push({ mesh, shadow, x, z, type: picked.id });
 }
 
 function applyCapsule(type) {
@@ -2881,7 +2930,7 @@ function loseLife() {
   // Clear falling hazards and seat a fresh ball on Vaus
   for (const bolt of bossBolts) scene.remove(bolt.mesh);
   bossBolts = [];
-  for (const c of capsules) scene.remove(c.mesh);
+  for (const c of capsules) { scene.remove(c.mesh); if (c.shadow) scene.remove(c.shadow); }
   capsules = [];
   for (const ball of balls) {
     scene.remove(ball.mesh);
@@ -3296,12 +3345,15 @@ function update(dt) {
     const c = capsules[i];
     c.z += 5.4 * dt;
     c.mesh.position.z = c.z;
+    if (c.shadow) c.shadow.position.set(c.x - 0.18, 0.024, c.z - 0.22);
     if (Math.abs(c.z - PADDLE_Z) < 0.65 && Math.abs(c.x - paddleX) < paddleHW + 0.45) {
       scene.remove(c.mesh);
+      if (c.shadow) scene.remove(c.shadow);
       capsules.splice(i, 1);
       applyCapsule(c.type);
     } else if (c.z > LOSS_Z + 0.5) {
       scene.remove(c.mesh);
+      if (c.shadow) scene.remove(c.shadow);
       capsules.splice(i, 1);
     }
   }
@@ -3522,9 +3574,12 @@ function draw(dt) {
     }
   }
 
-  // Capsule tumbling & enemy rotation
+  // Capsule tumbling + gentle hover bob & enemy rotation
   if (state !== 'paused') {
-    for (const c of capsules) c.mesh.rotation.x += dt * 4.5;
+    for (const c of capsules) {
+      c.mesh.rotation.x += dt * 4.5;
+      c.mesh.position.y = 0.74 + Math.sin(t * 6.0 + c.x) * 0.06;
+    }
     for (const e of enemies) {
       e.mesh.rotation.x += dt * 2.8;
       e.mesh.rotation.y += dt * 3.4;
@@ -3608,7 +3663,6 @@ function draw(dt) {
   // DOH Boss hover, eye tracking, mouth telegraph & hit flash
   if (boss && bossGroup.visible) {
     bossGroup.position.y = 1.15 + Math.sin(t * 2.4) * 0.14;
-    bossAuraMesh.rotation.z += dt * 1.2;
     const lookX = THREE.MathUtils.clamp((paddleX - bossGroup.position.x) * 0.04, -0.22, 0.22);
     bossEyeLeft.position.x = -1.25 + lookX;
     bossEyeRight.position.x = 1.25 + lookX;
