@@ -1242,6 +1242,194 @@ function makeDohTexture() {
   return tex;
 }
 
+function makeSpaceBackdropTexture() {
+  const w = 1024, h = 768;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const bgCol = _light ? PALETTE.background : mixHex(PALETTE.background, '#000000', 0.30).getStyle();
+  ctx.fillStyle = bgCol;
+  ctx.fillRect(0, 0, w, h);
+
+  // Helper to paint soft palette-driven cosmic nebula clouds
+  const nebulaCloud = (cx, cy, r, hex, alpha) => {
+    const col = new THREE.Color(hex);
+    const rr = Math.round(col.r * 255), gg = Math.round(col.g * 255), bb = Math.round(col.b * 255);
+    const g = ctx.createRadialGradient(cx, cy, r * 0.04, cx, cy, r);
+    g.addColorStop(0, `rgba(${rr},${gg},${bb},${alpha})`);
+    g.addColorStop(0.45, `rgba(${rr},${gg},${bb},${alpha * 0.45})`);
+    g.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  // Sweeping diagonal galactic nebula bands flanking the arena
+  const aScale = _light ? 0.42 : 1.0;
+  nebulaCloud(w * 0.14, h * 0.28, 340, PALETTE.blue, 0.22 * aScale);
+  nebulaCloud(w * 0.22, h * 0.54, 280, PALETTE.magenta, 0.18 * aScale);
+  nebulaCloud(w * 0.12, h * 0.78, 250, PALETTE.cyan, 0.15 * aScale);
+  nebulaCloud(w * 0.86, h * 0.24, 320, PALETTE.magenta, 0.20 * aScale);
+  nebulaCloud(w * 0.80, h * 0.62, 340, PALETTE.cyan, 0.18 * aScale);
+  nebulaCloud(w * 0.88, h * 0.84, 240, PALETTE.blue, 0.18 * aScale);
+  nebulaCloud(w * 0.50, h * 0.14, 260, PALETTE.accent, 0.12 * aScale);
+  nebulaCloud(w * 0.50, h * 0.88, 260, PALETTE.orange, 0.08 * aScale);
+
+  // Subtle wispy dust filaments
+  ctx.save();
+  ctx.globalAlpha = _light ? 0.09 : 0.12;
+  for (let i = 0; i < 18; i++) {
+    const sx = (i % 2 === 0 ? 0.04 + random() * 0.28 : 0.68 + random() * 0.28) * w;
+    const sy = random() * h;
+    const rad = 60 + random() * 130;
+    const tint = i % 3 === 0 ? PALETTE.cyan : i % 3 === 1 ? PALETTE.magenta : PALETTE.blue;
+    nebulaCloud(sx, sy, rad, tint, 0.45);
+  }
+  ctx.restore();
+
+  // Crisp distant background starfield & occasional 4-point star glints
+  const starPalette = _light
+    ? [PALETTE.muted, PALETTE.blue, PALETTE.magenta, PALETTE.cyan]
+    : ['#ffffff', PALETTE.foreground, PALETTE.cyan, PALETTE.blue, PALETTE.yellow, PALETTE.magenta];
+  for (let i = 0; i < 420; i++) {
+    const sx = random() * w;
+    const sy = random() * h;
+    const bright = random();
+    const r = bright > 0.94 ? 1.85 : bright > 0.72 ? 1.15 : 0.65;
+    const col = new THREE.Color(starPalette[Math.floor(random() * starPalette.length)]);
+    const alpha = (_light ? 0.25 : 0.35) + bright * (_light ? 0.38 : 0.62);
+    ctx.fillStyle = `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${alpha})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (bright > 0.965) {
+      ctx.strokeStyle = `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${alpha * 0.55})`;
+      ctx.lineWidth = 1;
+      const arm = 5 + random() * 5;
+      ctx.beginPath();
+      ctx.moveTo(sx - arm, sy); ctx.lineTo(sx + arm, sy);
+      ctx.moveTo(sx, sy - arm); ctx.lineTo(sx, sy + arm);
+      ctx.stroke();
+    }
+  }
+
+  // Soft outer edge vignette into PALETTE.background so edges blend seamlessly
+  const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.36, w * 0.5, h * 0.5, Math.max(w, h) * 0.64);
+  const bgRGB = new THREE.Color(PALETTE.background);
+  const br = Math.round(bgRGB.r * 255), bg2 = Math.round(bgRGB.g * 255), bb = Math.round(bgRGB.b * 255);
+  vig.addColorStop(0, `rgba(${br},${bg2},${bb},0)`);
+  vig.addColorStop(1, `rgba(${br},${bg2},${bb},0.92)`);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeStarSprite() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.28, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.62, 'rgba(255,255,255,0.22)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makePlanetTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  const cDeep = mixHex(PALETTE.background, PALETTE.blue, _light ? 0.45 : 0.38).getStyle();
+  const cMid = mixHex(PALETTE.blue, PALETTE.cyan, 0.35).getStyle();
+  const cBand = mixHex(PALETTE.magenta, PALETTE.blue, 0.48).getStyle();
+  const cHi = mixHex(PALETTE.cyan, PALETTE.foreground, _light ? 0.15 : 0.32).getStyle();
+  g.addColorStop(0.00, cDeep);
+  g.addColorStop(0.20, cBand);
+  g.addColorStop(0.36, cMid);
+  g.addColorStop(0.50, cHi);
+  g.addColorStop(0.64, cMid);
+  g.addColorStop(0.80, cBand);
+  g.addColorStop(1.00, cDeep);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Atmospheric cloud bands & subtle storm oval
+  for (let i = 0; i < 24; i++) {
+    const y = (i / 24) * 256;
+    const h = 4 + random() * 10;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.14)';
+    ctx.fillRect(0, y, 512, h);
+  }
+  ctx.fillStyle = mixHex(PALETTE.orange, PALETTE.magenta, 0.45).getStyle();
+  ctx.globalAlpha = 0.38;
+  ctx.beginPath();
+  ctx.ellipse(320, 148, 36, 14, -0.06, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makePlanetRingTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 16;
+  const ctx = c.getContext('2d');
+  const colA = new THREE.Color(PALETTE.cyan);
+  const colB = new THREE.Color(PALETTE.accent);
+  const colC = new THREE.Color(PALETTE.magenta);
+  for (let x = 0; x < 256; x++) {
+    const u = x / 255;
+    const edgeFade = Math.sin(u * Math.PI);
+    const gap = (u > 0.48 && u < 0.56) ? 0.14 : 1.0;
+    const bands = 0.55 + 0.45 * Math.sin(u * 42) * Math.cos(u * 17);
+    const alpha = edgeFade * gap * bands * (_light ? 0.42 : 0.65);
+    const col = colA.clone().lerp(u > 0.5 ? colC : colB, Math.abs(u - 0.5) * 1.6);
+    ctx.fillStyle = `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${alpha})`;
+    ctx.fillRect(x, 0, 1, 16);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeMoonTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = mixHex(PALETTE.muted, PALETTE.foreground, _light ? 0.25 : 0.35).getStyle();
+  ctx.fillRect(0, 0, 256, 128);
+  const darkCol = mixHex(PALETTE.background, PALETTE.muted, 0.55).getStyle();
+  const hiCol = mixHex(PALETTE.foreground, PALETTE.orange, 0.18).getStyle();
+  for (let i = 0; i < 28; i++) {
+    const cx = random() * 256, cy = 12 + random() * 104, r = 4 + random() * 13;
+    ctx.fillStyle = darkCol;
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hiCol;
+    ctx.globalAlpha = 0.32;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(cx + 1, cy + 1, r * 0.9, 0.2, Math.PI * 1.1); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // --- Shared Geometries, Materials & Scene Objects ---
 let floorMesh, floorTextures, brickGeo, brickMats, silverDamagedMat, brickFlashMat;
 let paddleGroup, paddleBody, paddleCore, paddleCoreMat, paddleLeftCap, paddleRightCap, paddleLeftGun, paddleRightGun;
@@ -1255,7 +1443,7 @@ let hatchLeftDoor, hatchRightDoor, hatchLeftGlow, hatchRightGlow;
 let warpGateBar, warpGateGlowMat;
 let bossGroup, bossHeadMat, bossEyeLeft, bossEyeRight, bossMouthMat, bossMouthMesh, bossAuraMesh, bossBoltGeo, bossBoltMat;
 let particleSystem, particlePos, particleCol, particles = [];
-let starField;
+let starFieldFar, starFieldNear, spacePlanet, spaceRing, spaceMoon, shootingStar, shootingState;
 
 // --- Simulation State ---
 let selectedRound = 0;         // 0..32 (for title / level picker)
@@ -1459,13 +1647,13 @@ function build() {
   rimLight.position.set(-10, 8, -14);
   scene.add(rimLight);
 
-  // Outer void floor + playfield patterned deck
+  // Outer deep-space nebula backdrop + playfield patterned deck (placed deep so planets/rings never clip it)
   const outerFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(110, 110),
-    new THREE.MeshBasicMaterial({ color: PALETTE.background }),
+    new THREE.PlaneGeometry(185, 132),
+    new THREE.MeshBasicMaterial({ map: makeSpaceBackdropTexture(), fog: false }),
   );
   outerFloor.rotation.x = -Math.PI / 2;
-  outerFloor.position.y = -0.18;
+  outerFloor.position.set(0, -11.5, 0);
   scene.add(outerFloor);
 
   floorTextures = makeFloorTextures();
@@ -1486,22 +1674,94 @@ function build() {
   shadowDeck.receiveShadow = true;
   scene.add(shadowDeck);
 
-  // Ambient space dust below deck for Omarchy depth
-  const starCount = 160;
-  const starPos = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    starPos[i * 3] = side * (ARENA_HALF_W + 2 + random() * 18);
-    starPos[i * 3 + 1] = -0.1 + (random() - 0.5) * 3;
-    starPos[i * 3 + 2] = (random() - 0.5) * 44;
+  // Dual-layer parallax 3D starfield with soft glowing pinpoint sprites
+  const starSprite = makeStarSprite();
+  const starTintHexes = _light
+    ? [PALETTE.muted, PALETTE.blue, PALETTE.cyan, PALETTE.magenta]
+    : ['#ffffff', PALETTE.foreground, PALETTE.cyan, PALETTE.blue, PALETTE.yellow, PALETTE.magenta];
+  function makeStarLayer(count, size, opacity, yMin, yMax, flankOnly) {
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = flankOnly
+        ? side * (ARENA_HALF_W + 2.2 + random() * 26)
+        : (random() - 0.5) * 86;
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = yMin + random() * (yMax - yMin);
+      pos[i * 3 + 2] = (random() - 0.5) * 68;
+      const c = new THREE.Color(starTintHexes[Math.floor(random() * starTintHexes.length)]);
+      const br = 0.55 + random() * 0.45;
+      col[i * 3] = c.r * br;
+      col[i * 3 + 1] = c.g * br;
+      col[i * 3 + 2] = c.b * br;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        map: starSprite, size, vertexColors: true, transparent: true, opacity,
+        depthWrite: false, fog: false,
+      }),
+    );
+    scene.add(pts);
+    return pts;
   }
-  const starGeo = new THREE.BufferGeometry();
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  starField = new THREE.Points(
-    starGeo,
-    new THREE.PointsMaterial({ color: PALETTE.muted, size: 0.16, transparent: true, opacity: _light ? 0.45 : 0.7 }),
+  starFieldFar = makeStarLayer(320, 0.28, _light ? 0.45 : 0.85, -8.5, -4.5, false);
+  starFieldNear = makeStarLayer(100, 0.38, _light ? 0.36 : 0.82, -2.5, -0.4, true);
+
+  // --- Distant Celestial Landmarks (Equatorial Ringed Gas Giant + Distant Cratered Moon) ---
+  // Left flank: Distant Ringed Gas Giant (tilted so sweeping equatorial cloud bands & diagonal Saturn rings face camera)
+  const planetGroup = new THREE.Group();
+  planetGroup.position.set(-21.0, -5.2, -6.2);
+  planetGroup.rotation.set(-0.92, 0.12, -0.38);
+  spacePlanet = new THREE.Mesh(
+    new THREE.SphereGeometry(3.0, 28, 20),
+    new THREE.MeshStandardMaterial({
+      map: makePlanetTexture(), roughness: 0.84, metalness: 0.05,
+      emissive: PALETTE.blue, emissiveIntensity: _light ? 0.03 : 0.08, fog: false,
+    }),
   );
-  scene.add(starField);
+  planetGroup.add(spacePlanet);
+  const ringGeo = new THREE.RingGeometry(3.9, 6.2, 64);
+  const rPos = ringGeo.attributes.position, rUv = ringGeo.attributes.uv;
+  for (let i = 0; i < rPos.count; i++) {
+    const d = Math.hypot(rPos.getX(i), rPos.getY(i));
+    rUv.setXY(i, (d - 3.9) / (6.2 - 3.9), 0.5);
+  }
+  spaceRing = new THREE.Mesh(
+    ringGeo,
+    new THREE.MeshBasicMaterial({
+      map: makePlanetRingTexture(), side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false,
+    }),
+  );
+  spaceRing.rotation.x = Math.PI / 2;
+  planetGroup.add(spaceRing);
+  scene.add(planetGroup);
+
+  // Right flank: Distant Cratered Moon
+  spaceMoon = new THREE.Mesh(
+    new THREE.SphereGeometry(1.35, 22, 16),
+    new THREE.MeshStandardMaterial({
+      map: makeMoonTexture(), roughness: 0.90, metalness: 0.04,
+      emissive: PALETTE.muted, emissiveIntensity: _light ? 0.02 : 0.06, fog: false,
+    }),
+  );
+  spaceMoon.position.set(20.5, -5.4, 5.2);
+  spaceMoon.rotation.set(0.75, 0, 0.2);
+  scene.add(spaceMoon);
+
+  // Occasional outer-void shooting star streak
+  shootingStar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.015, 0.065, 2.8, 6),
+    new THREE.MeshBasicMaterial({ color: _light ? PALETTE.accent : PALETTE.cyan, transparent: true, opacity: 0, fog: false }),
+  );
+  shootingStar.rotation.x = Math.PI / 2;
+  shootingStar.visible = false;
+  scene.add(shootingStar);
+  shootingState = { timer: 2.5, life: 0, dur: 0.65, x: 0, z: 0, vx: 0, vz: 0 };
 
   // --- Sculpted 3D Arkanoid Arena Frame (Tubular rails, corner nodes, top hatches, right warp gate) ---
   const frameMat = new THREE.MeshStandardMaterial({
@@ -3109,9 +3369,45 @@ function draw(dt) {
     bossMouthMat.emissiveIntensity = boss.telegraphTimer > 0 ? (_light ? 0.8 : 2.2) : 0.3;
   }
 
-  // Ambient starfield slow drift
-  if (starField && state !== 'paused') {
-    starField.position.z = ((t * 0.8) % 6) - 3;
+  // Dual-layer seamless parallax starfields, celestial landmarks & shooting star
+  if (state !== 'paused') {
+    for (const [layer, spd] of [[starFieldFar, 0.55], [starFieldNear, 1.45]]) {
+      if (!layer) continue;
+      const arr = layer.geometry.attributes.position.array;
+      for (let i = 2; i < arr.length; i += 3) {
+        arr[i] += spd * dt;
+        if (arr[i] > 32) arr[i] -= 64;
+      }
+      layer.geometry.attributes.position.needsUpdate = true;
+    }
+    if (spacePlanet) spacePlanet.rotation.y += dt * 0.06;
+    if (spaceRing) spaceRing.rotation.z += dt * 0.025;
+    if (spaceMoon) spaceMoon.rotation.y -= dt * 0.09;
+    if (shootingStar && shootingState) {
+      if (shootingState.life > 0) {
+        shootingState.life -= dt;
+        shootingState.x += shootingState.vx * dt;
+        shootingState.z += shootingState.vz * dt;
+        const p = Math.max(0, shootingState.life / shootingState.dur);
+        shootingStar.position.set(shootingState.x, -2.5, shootingState.z);
+        shootingStar.material.opacity = Math.sin(p * Math.PI) * (_light ? 0.55 : 0.85);
+        if (shootingState.life <= 0) shootingStar.visible = false;
+      } else {
+        shootingState.timer -= dt;
+        if (shootingState.timer <= 0) {
+          const side = random() < 0.5 ? -1 : 1;
+          shootingState.x = side * (ARENA_HALF_W + 6 + random() * 14);
+          shootingState.z = -18 + random() * 10;
+          shootingState.vx = side * (5 + random() * 7);
+          shootingState.vz = 26 + random() * 14;
+          shootingState.dur = 0.55 + random() * 0.35;
+          shootingState.life = shootingState.dur;
+          shootingState.timer = 4.5 + random() * 5.0;
+          shootingStar.rotation.y = Math.atan2(shootingState.vx, shootingState.vz);
+          shootingStar.visible = true;
+        }
+      }
+    }
   }
 
   // Particle system update
