@@ -40,9 +40,10 @@
   .key { color: var(--accent); font-weight: 700; }
   .dim { color: color-mix(in srgb, var(--foreground) 58%, var(--background)); }
   .round-picker { display: inline-flex; align-items: center; gap: 12px; margin: 14px 0 10px; padding: 8px 14px; border-radius: 8px; background: color-mix(in srgb, var(--muted) 28%, var(--background)); border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent); }
+  .round-picker.hidden { display: none; }
   .round-picker button { background: color-mix(in srgb, var(--accent) 22%, var(--background)); color: var(--foreground); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 6px; padding: 4px 12px; font: inherit; font-size: 16px; cursor: pointer; }
   .round-picker button:hover { background: color-mix(in srgb, var(--accent) 40%, var(--background)); }
-  #picker-text { min-width: 220px; font-weight: 700; letter-spacing: 1px; color: var(--foreground); }
+  .picker-text { min-width: 220px; font-weight: 700; letter-spacing: 1px; color: var(--foreground); }
   #resume-hint { color: var(--green); font-size: 15px; display: none; }
   #resume-hint.show { display: block; }
   #help table { margin: 12px auto; border-spacing: 18px 5px; font-size: 16px; text-align: left; }
@@ -101,7 +102,7 @@
   <p>Pilot the Vaus through all 32 classic stages and shatter DOH.</p>
   <div class="round-picker" data-click>
     <button id="round-prev" type="button" aria-label="Previous round">&lt;</button>
-    <span id="picker-text">ROUND 01 · CLASSIC WALL</span>
+    <span id="picker-text" class="picker-text">ROUND 1 · CLASSIC WALL</span>
     <button id="round-next" type="button" aria-label="Next round">&gt;</button>
   </div>
   <p id="resume-hint">Saved run ready — press <span class="key">Space</span> to continue or <span class="key">R</span> for new game</p>
@@ -128,6 +129,11 @@
     </div>
   </div>
   <div class="hs-box"><div class="hs-title">TOP 5 HIGH SCORES</div><table class="hs-table" id="over-scores"></table></div>
+  <div id="over-round-picker" class="round-picker" data-click>
+    <button id="over-round-prev" type="button" aria-label="Previous round">&lt;</button>
+    <span id="over-picker-text" class="picker-text">ROUND 1 · CLASSIC WALL</span>
+    <button id="over-round-next" type="button" aria-label="Next round">&gt;</button>
+  </div>
   <p id="over-hint">Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round</p>
 </div></div>
 
@@ -1820,6 +1826,7 @@ function prepareEndHighScores(pts, rnd) {
     const inp = $('initials-input');
     inp.value = String(prev || 'AAA').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'AAA';
     $('initials-wrap').classList.add('show');
+    $('over-round-picker').classList.add('hidden');
     $('over-hint').innerHTML = 'Type 3 initials and press <span class="key">Enter</span> (or click <span class="key">SAVE</span>)';
     renderHighScores(-1);
     setTimeout(() => { if (enteringInitials) { inp.focus(); inp.select(); } }, 30);
@@ -1827,6 +1834,7 @@ function prepareEndHighScores(pts, rnd) {
     enteringInitials = false;
     pendingHighScore = null;
     $('initials-wrap').classList.remove('show');
+    $('over-round-picker').classList.remove('hidden');
     $('over-hint').innerHTML = 'Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round';
     renderHighScores(-1);
   }
@@ -1849,6 +1857,7 @@ function commitInitials() {
   pendingHighScore = null;
   inp.blur();
   $('initials-wrap').classList.remove('show');
+  $('over-round-picker').classList.remove('hidden');
   $('over-hint').innerHTML = 'Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round';
   renderHighScores(highlightScoreIdx);
   [523, 659, 784].forEach((f, i) => setTimeout(() => sound(f, 0.09, 'triangle', f * 1.02, 0.10), i * 55));
@@ -1856,9 +1865,18 @@ function commitInitials() {
 
 // --- HUD & Saved Campaign Helpers ---
 function updatePickerUI() {
-  const num = String(selectedRound + 1).padStart(2, '0');
-  $('picker-text').textContent = `ROUND ${num} · ${STAGES[selectedRound].name}`;
+  const label = `ROUND ${selectedRound + 1} · ${STAGES[selectedRound].name}`;
+  $('picker-text').textContent = label;
+  if ($('over-picker-text')) $('over-picker-text').textContent = label;
   $('resume-hint').classList.toggle('show', hasSavedRun && !FIXED_SEED);
+}
+
+function stepSelectedRound(delta) {
+  selectedRound = (selectedRound + STAGES.length + delta) % STAGES.length;
+  hasSavedRun = false;
+  updatePickerUI();
+  previewStage(selectedRound);
+  sound(delta < 0 ? 360 : 420, 0.05, 'triangle', delta < 0 ? 420 : 480, 0.07);
 }
 
 const VAUS_PIP_SVG = '<svg viewBox="0 0 34 12" aria-hidden="true">' +
@@ -2663,23 +2681,14 @@ function build() {
   particleSystem.frustumCulled = false;
   scene.add(particleSystem);
 
-  // Title round picker buttons
-  $('round-prev').addEventListener('click', e => {
-    e.stopPropagation();
-    selectedRound = (selectedRound + STAGES.length - 1) % STAGES.length;
-    hasSavedRun = false;
-    updatePickerUI();
-    previewStage(selectedRound);
-    sound(360, 0.05, 'triangle', 420, 0.07);
-  });
-  $('round-next').addEventListener('click', e => {
-    e.stopPropagation();
-    selectedRound = (selectedRound + 1) % STAGES.length;
-    hasSavedRun = false;
-    updatePickerUI();
-    previewStage(selectedRound);
-    sound(420, 0.05, 'triangle', 480, 0.07);
-  });
+  // Title & Game Over round picker buttons
+  for (const [id, delta] of [['round-prev', -1], ['round-next', 1], ['over-round-prev', -1], ['over-round-next', 1]]) {
+    $(id).addEventListener('click', e => {
+      e.stopPropagation();
+      if (enteringInitials) return;
+      stepSelectedRound(delta);
+    });
+  }
 
   // Track mouse movement to seamlessly switch to mouse steering during gameplay
   renderer.domElement.addEventListener('pointermove', () => {
@@ -2917,19 +2926,11 @@ function screenInput(code) {
     return true;
   }
   if (ACTIONS.left.includes(code)) {
-    selectedRound = (selectedRound + STAGES.length - 1) % STAGES.length;
-    hasSavedRun = false;
-    updatePickerUI();
-    previewStage(selectedRound);
-    sound(360, 0.05, 'triangle', 420, 0.07);
+    stepSelectedRound(-1);
     return true;
   }
   if (ACTIONS.right.includes(code)) {
-    selectedRound = (selectedRound + 1) % STAGES.length;
-    hasSavedRun = false;
-    updatePickerUI();
-    previewStage(selectedRound);
-    sound(420, 0.05, 'triangle', 480, 0.07);
+    stepSelectedRound(1);
     return true;
   }
   if (ACTIONS.fresh.includes(code) && state === 'title') {
