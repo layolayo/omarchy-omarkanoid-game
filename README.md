@@ -2,6 +2,8 @@
 
 An Omarchy-themed 3D WebGL tribute to Taito's 1986 arcade classic **Arkanoid**, built as a single-file Three.js game for **Omarchy Game Vibes**. Pilot the **Vaus** spacecraft through all **32 classic stages** and shatter **DOH** in Round 33.
 
+![Omarkanoid Gameplay](screenshot.png)
+
 ## Install on Omarchy
 
 Install directly into **Game Vibes** from the terminal:
@@ -24,6 +26,12 @@ Or install from the Omarchy menu (**Install > Gaming > Game Vibes**), then open 
   - **Tri-Sphere** *(Rounds 4, 8, 12…)* — orange cluster ricocheting at sharp 45° diagonals.
 - **Top 5 Arcade High Scores & Campaign Save:** Enter 3-letter initials when you crack the Top 5, with saved high scores and automatic campaign checkpoints between sessions.
 - **Live Omarchy Theming:** Adapts automatically to your current dark or light Omarchy desktop theme, with synthesized Web Audio arcade sound effects and zero external dependencies beyond Game Vibes' bundled `three.min.js`.
+
+## Screenshots
+
+| Round 33 — DOH Boss | Light Theme (Live Omarchy Palette) |
+| --- | --- |
+| ![DOH Boss Battle](screenshot-doh.png) | ![Omarkanoid Light Theme](screenshot-light.png) |
 
 ## Controls
 
