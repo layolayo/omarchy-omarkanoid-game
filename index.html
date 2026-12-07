@@ -1621,7 +1621,7 @@ let useMouseControl = false, lastPointerX = 0;
 let laserCooldown = 0, laserDeploy = 0, laserRecoil = 0, laserFlash = 0, comboCount = 0;
 let warpOpen = false, warpAnim = 0;
 let enemySpawnTimer = 7.0, hatchAnimLeft = 0, hatchAnimRight = 0;
-let bannerTimer = 0, roundClearTimer = 0, roundStartGrace = 0;
+let bannerTimer = 0, roundClearTimer = 0, roundStartGrace = 0, vausDeathTimer = 0, vausRespawnAnim = 0;
 let hasSavedRun = false, firstLoad = true;
 let stageBricksBroken = 0, bricksSinceDrop = 0, stageDroppedB = false, stageDroppedP = false;
 let warpCooldownStages = 0, lifeCooldownStages = 0, lastCapsuleId = null;
@@ -1731,6 +1731,51 @@ function spawnEnemyExplosion(x, z, color) {
   shake = Math.max(shake, 0.22);
   sound(210, 0.22, 'sawtooth', 48, 0.17);
   noise(0.26, 0.26, 1300);
+}
+
+function spawnVausExplosion(x, z, hw) {
+  // Dual shockwave + tumbling silver hull & red thruster wreckage chunks across the Vaus span
+  const layers = [
+    { col: PALETTE.red, dur: 0.88, ringScale: 1.5, shardCount: 8, span: hw, spdBase: 4.2 },
+    { col: PALETTE.cyan, dur: 0.68, ringScale: 1.15, shardCount: 6, span: hw * 0.65, spdBase: 5.4 },
+  ];
+  for (const cfg of layers) {
+    const col = new THREE.Color(cfg.col);
+    const ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.96 });
+    const ring = new THREE.Mesh(boomRingGeo, ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(x, 0.44, z);
+    scene.add(ring);
+
+    const orbMat = new THREE.MeshBasicMaterial({ color: cfg.col === PALETTE.red ? PALETTE.yellow : '#ffffff', transparent: true, opacity: 0.95 });
+    const orb = new THREE.Mesh(boomOrbGeo, orbMat);
+    orb.position.set(x, 0.50, z);
+    scene.add(orb);
+
+    const shardCol = cfg.col === PALETTE.red ? new THREE.Color(PALETTE.red) : mixHex(PALETTE.foreground, '#ffffff', 0.25);
+    const shardMat = new THREE.MeshBasicMaterial({ color: shardCol, transparent: true, opacity: 1 });
+    const shards = [];
+    for (let i = 0; i < cfg.shardCount; i++) {
+      const frac = cfg.shardCount > 1 ? (i / (cfg.shardCount - 1)) * 2 - 1 : 0;
+      const sx = x + frac * cfg.span;
+      const a = (i / cfg.shardCount) * Math.PI * 2 + random() * 0.5;
+      const spd = cfg.spdBase + random() * 4.5;
+      const m = new THREE.Mesh(boomShardGeo, shardMat);
+      m.position.set(sx, 0.42, z);
+      m.scale.set(1.25, 0.9, 1.15);
+      scene.add(m);
+      shards.push({ mesh: m, vx: Math.cos(a) * spd + frac * 2.2, vy: 3.4 + random() * 4.2, vz: Math.sin(a) * spd });
+    }
+    explosions.push({ ring, ringMat, orb, orbMat, shards, shardMat, age: 0, dur: cfg.dur, ringScale: cfg.ringScale });
+  }
+  spawnBurst(x, 0.48, z, PALETTE.red, 30, 8.5);
+  spawnBurst(x, 0.52, z, PALETTE.orange, 22, 7.2);
+  spawnBurst(x, 0.55, z, PALETTE.yellow, 18, 6.4);
+  spawnBurst(x, 0.50, z, PALETTE.cyan, 14, 5.8);
+  shake = 0.55;
+  noise(0.48, 0.30, 620);
+  sound(260, 0.42, 'sawtooth', 52, 0.18);
+  setTimeout(() => { sound(150, 0.28, 'square', 42, 0.13); noise(0.28, 0.20, 950); }, 110);
 }
 
 // --- Top 5 Arcade High Scores & 3-Letter Initials ---
@@ -2780,7 +2825,11 @@ function loadStage(idx, announce = true) {
   warpAnim = 0;
   comboCount = 0;
   roundClearTimer = 0;
+  vausDeathTimer = 0;
+  vausRespawnAnim = 0;
   roundStartGrace = 0.08;
+  paddleGroup.visible = true;
+  paddleGroup.scale.set(1, 1, 1);
   stageBricksBroken = 0;
   bricksSinceDrop = 0;
   stageDroppedB = false;
@@ -3039,11 +3088,8 @@ function triggerStageClear(bonus = 0) {
 }
 
 function loseLife() {
+  if (vausDeathTimer > 0) return;
   lives -= 1;
-  shake = 0.45;
-  noise(0.38, 0.25, 520);
-  sound(240, 0.35, 'sawtooth', 70, 0.16);
-  spawnBurst(paddleX, 0.45, PADDLE_Z, PALETTE.red, 26, 8);
   activePower = null;
   laserDeploy = 0;
   laserRecoil = 0;
@@ -3051,20 +3097,11 @@ function loseLife() {
   warpOpen = false;
   updateHUD();
 
-  if (lives <= 0) {
-    clearCampaign();
-    selectedRound = roundIndex;
-    updatePickerUI();
-    prepareEndHighScores(score, roundIndex + 1);
-    return endRound(false, {
-      title: 'GAME OVER',
-      detail: `Reached Round ${roundIndex + 1} (${STAGES[roundIndex].name}) · Score ${formatScore(score)}`,
-    });
-  }
-
-  // Clear falling hazards and seat a fresh ball on Vaus
+  // Clear active balls, lasers, capsules & boss bolts while Vaus detonates
   for (const bolt of bossBolts) scene.remove(bolt.mesh);
   bossBolts = [];
+  for (const l of lasers) scene.remove(l.mesh);
+  lasers = [];
   for (const c of capsules) { scene.remove(c.mesh); if (c.shadow) scene.remove(c.shadow); }
   capsules = [];
   for (const ball of balls) {
@@ -3072,12 +3109,11 @@ function loseLife() {
     for (const tm of ball.trailMeshes) scene.remove(tm);
   }
   balls = [];
-  paddleX = 0;
-  syncPaddleVisuals(0);
-  const spd = getBaseBallSpeed();
-  createBall(paddleX, PADDLE_Z - PADDLE_D / 2 - BALL_R - 0.06, spd * 0.34, -spd * 0.94, true, 0);
-  showBanner('VAUS DEPLOYED', `${lives} ${lives === 1 ? 'CRAFT' : 'CRAFTS'} REMAINING`, 1.15);
-  saveCampaign();
+
+  // Hide the Vaus craft and trigger full 3D hull detonation at its position
+  paddleGroup.visible = false;
+  spawnVausExplosion(paddleX, PADDLE_Z, paddleHW);
+  vausDeathTimer = 1.15;
 }
 
 function spawnEnemy() {
@@ -3132,6 +3168,34 @@ function update(dt) {
           detail: `All 33 rounds cleared! Final score ${formatScore(score)}`,
         });
       }
+    }
+    return;
+  }
+
+  // Vaus destruction & warp-in respawn countdown
+  if (vausDeathTimer > 0) {
+    vausDeathTimer -= dt;
+    if (vausDeathTimer <= 0) {
+      if (lives <= 0) {
+        clearCampaign();
+        selectedRound = roundIndex;
+        updatePickerUI();
+        prepareEndHighScores(score, roundIndex + 1);
+        return endRound(false, {
+          title: 'GAME OVER',
+          detail: `Reached Round ${roundIndex + 1} (${STAGES[roundIndex].name}) · Score ${formatScore(score)}`,
+        });
+      }
+      paddleX = 0;
+      syncPaddleVisuals(0);
+      paddleGroup.visible = true;
+      vausRespawnAnim = 1.0;
+      const spd = getBaseBallSpeed();
+      createBall(paddleX, PADDLE_Z - PADDLE_D / 2 - BALL_R - 0.06, spd * 0.34, -spd * 0.94, true, 0);
+      spawnBurst(0, 0.45, PADDLE_Z, PALETTE.cyan, 16, 4.8);
+      sound(330, 0.14, 'triangle', 660, 0.11);
+      showBanner('VAUS DEPLOYED', `${lives} ${lives === 1 ? 'CRAFT' : 'CRAFTS'} REMAINING`, 1.15);
+      saveCampaign();
     }
     return;
   }
@@ -3767,7 +3831,7 @@ function draw(dt) {
       }
     }
     const p = Math.min(1, ex.age / ex.dur);
-    ex.ring.scale.setScalar(0.5 + p * 3.2);
+    ex.ring.scale.setScalar((0.5 + p * 3.2) * (ex.ringScale ?? 1));
     ex.ringMat.opacity = (1 - p) * 0.95;
     const op = Math.min(1, p * 2.0);
     ex.orb.scale.setScalar(1.35 * (1 - op * 0.7));
@@ -3798,6 +3862,16 @@ function draw(dt) {
       bolt.mesh.rotation.x += dt * 6;
       bolt.mesh.rotation.y += dt * 5;
     }
+  }
+
+  // Vaus warp-in materialization animation after respawn
+  if (vausRespawnAnim > 0) {
+    if (state !== 'paused') vausRespawnAnim = Math.max(0, vausRespawnAnim - dt * 2.8);
+    const e = 1 - vausRespawnAnim;
+    const ease = e * e * (3 - 2 * e);
+    paddleGroup.scale.set(0.08 + ease * 0.92, 1.65 - ease * 0.65, 0.35 + ease * 0.65);
+  } else if (paddleGroup.scale.x !== 1) {
+    paddleGroup.scale.set(1, 1, 1);
   }
 
   // Twin Laser Cannons deploy, barrel recoil, emitter pulse & muzzle flash
