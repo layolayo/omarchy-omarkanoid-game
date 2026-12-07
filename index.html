@@ -48,6 +48,23 @@
   #help table { margin: 12px auto; border-spacing: 18px 5px; font-size: 16px; text-align: left; }
   .cap-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; font-size: 13px; }
   .cap-chip { padding: 3px 8px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--muted) 25%, var(--background)); }
+  .hs-box { margin: 12px auto 8px; padding: 10px 16px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 20%, var(--background)); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); max-width: 360px; }
+  .hs-title { font-size: 12px; letter-spacing: 3px; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+  .hs-table { width: 100%; border-collapse: collapse; font-size: 14px; letter-spacing: 1px; }
+  .hs-table td { padding: 2px 6px; }
+  .hs-table td.hs-rank { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); text-align: left; width: 28px; }
+  .hs-table td.hs-name { font-weight: 800; color: var(--foreground); text-align: left; letter-spacing: 3px; }
+  .hs-table td.hs-rnd { color: color-mix(in srgb, var(--foreground) 62%, var(--background)); text-align: center; font-size: 12px; }
+  .hs-table td.hs-pts { font-weight: 700; color: var(--foreground); text-align: right; }
+  .hs-table tr.hs-new td { color: var(--yellow); }
+  .hs-table tr.hs-new { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  #initials-wrap { display: none; margin: 12px auto 6px; padding: 10px 14px; border-radius: 9px; background: color-mix(in srgb, var(--accent) 14%, var(--background)); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); max-width: 340px; }
+  #initials-wrap.show { display: block; }
+  .initials-row { display: inline-flex; align-items: center; gap: 10px; margin-top: 8px; }
+  #initials-input { pointer-events: auto; width: 108px; padding: 6px 10px; text-align: center; font: inherit; font-size: 22px; font-weight: 800; letter-spacing: 7px; text-transform: uppercase; color: var(--yellow); background: color-mix(in srgb, var(--background) 85%, var(--muted)); border: 2px solid var(--accent); border-radius: 7px; outline: none; }
+  #initials-input:focus { border-color: var(--yellow); }
+  #initials-save { pointer-events: auto; background: color-mix(in srgb, var(--accent) 28%, var(--background)); color: var(--foreground); border: 1px solid var(--accent); border-radius: 7px; padding: 8px 16px; font: inherit; font-size: 15px; font-weight: 700; letter-spacing: 1px; cursor: pointer; }
+  #initials-save:hover { background: color-mix(in srgb, var(--accent) 48%, var(--background)); }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -88,6 +105,7 @@
     <button id="round-next" type="button" aria-label="Next round">&gt;</button>
   </div>
   <p id="resume-hint">Saved run ready — press <span class="key">Space</span> to continue or <span class="key">R</span> for new game</p>
+  <div class="hs-box"><div class="hs-title">TOP 5 HIGH SCORES</div><table class="hs-table" id="title-scores"></table></div>
   <p><span class="key">← →</span> / <span class="key">A D</span> / <span class="key">Mouse</span> to steer · <span class="key">Space</span> / <span class="key">Click</span> launch &amp; fire</p>
   <p class="dim">← → picks round · ? for controls &amp; capsules</p>
 </div></div>
@@ -102,7 +120,15 @@
   <h1 id="over-title">GAME OVER</h1>
   <p id="over-detail"></p>
   <p id="over-best" class="key"></p>
-  <p>Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round</p>
+  <div id="initials-wrap" data-click>
+    <div class="key" style="font-size:14px;letter-spacing:2px">NEW TOP 5 SCORE — ENTER INITIALS</div>
+    <div class="initials-row">
+      <input id="initials-input" type="text" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Enter 3 initials">
+      <button id="initials-save" type="button">SAVE</button>
+    </div>
+  </div>
+  <div class="hs-box"><div class="hs-title">TOP 5 HIGH SCORES</div><table class="hs-table" id="over-scores"></table></div>
+  <p id="over-hint">Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round</p>
 </div></div>
 
 <div id="help" class="screen"><div>
@@ -1599,6 +1625,14 @@ let bannerTimer = 0, roundClearTimer = 0, roundStartGrace = 0;
 let hasSavedRun = false, firstLoad = true;
 let stageBricksBroken = 0, bricksSinceDrop = 0, stageDroppedB = false, stageDroppedP = false;
 let warpCooldownStages = 0, lifeCooldownStages = 0, lastCapsuleId = null;
+const DEFAULT_HIGHSCORES = [
+  { initials: 'DOH', score: 50000, round: 12 },
+  { initials: 'VAU', score: 25000, round: 8 },
+  { initials: 'TAI', score: 12000, round: 5 },
+  { initials: 'ARK', score: 5000, round: 3 },
+  { initials: 'OMA', score: 1500, round: 1 },
+];
+let highScores = [], enteringInitials = false, pendingHighScore = null, highlightScoreIdx = -1;
 
 // --- Audio helpers (Atari ST inspired Web Audio synth) ---
 function playStartFanfare() {
@@ -1697,6 +1731,82 @@ function spawnEnemyExplosion(x, z, color) {
   shake = Math.max(shake, 0.22);
   sound(210, 0.22, 'sawtooth', 48, 0.17);
   noise(0.26, 0.26, 1300);
+}
+
+// --- Top 5 Arcade High Scores & 3-Letter Initials ---
+function loadHighScores() {
+  const raw = FIXED_SEED ? null : saved.get('highscores', null);
+  const src = Array.isArray(raw) && raw.length ? raw : DEFAULT_HIGHSCORES;
+  highScores = src
+    .filter(e => e && typeof e.score === 'number' && isFinite(e.score))
+    .map(e => ({
+      initials: String(e.initials || 'AAA').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3).padEnd(3, 'A'),
+      score: Math.max(0, Math.floor(e.score)),
+      round: Math.max(1, Math.min(STAGES.length, Math.floor(e.round || 1))),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+}
+
+function renderHighScores(highlightIdx = -1) {
+  const rows = highScores.map((e, i) =>
+    `<tr class="${i === highlightIdx ? 'hs-new' : ''}">` +
+    `<td class="hs-rank">${i + 1}.</td>` +
+    `<td class="hs-name">${e.initials}</td>` +
+    `<td class="hs-rnd">R${String(e.round).padStart(2, '0')}</td>` +
+    `<td class="hs-pts">${formatScore(e.score)}</td>` +
+    `</tr>`
+  ).join('');
+  if ($('title-scores')) $('title-scores').innerHTML = rows;
+  if ($('over-scores')) $('over-scores').innerHTML = rows;
+}
+
+function qualifiesForHighScore(pts) {
+  const s = Math.floor(pts);
+  return s > 0 && (highScores.length < 5 || s > highScores[highScores.length - 1].score);
+}
+
+function prepareEndHighScores(pts, rnd) {
+  highlightScoreIdx = -1;
+  if (qualifiesForHighScore(pts)) {
+    enteringInitials = true;
+    pendingHighScore = { score: Math.floor(pts), round: rnd };
+    const prev = FIXED_SEED ? 'AAA' : saved.get('lastInitials', 'AAA');
+    const inp = $('initials-input');
+    inp.value = String(prev || 'AAA').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'AAA';
+    $('initials-wrap').classList.add('show');
+    $('over-hint').innerHTML = 'Type 3 initials and press <span class="key">Enter</span> (or click <span class="key">SAVE</span>)';
+    renderHighScores(-1);
+    setTimeout(() => { if (enteringInitials) { inp.focus(); inp.select(); } }, 30);
+  } else {
+    enteringInitials = false;
+    pendingHighScore = null;
+    $('initials-wrap').classList.remove('show');
+    $('over-hint').innerHTML = 'Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round';
+    renderHighScores(-1);
+  }
+}
+
+function commitInitials() {
+  if (!enteringInitials || !pendingHighScore) return;
+  const inp = $('initials-input');
+  const clean = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'AAA';
+  const entry = { initials: clean.padEnd(3, clean[clean.length - 1] || 'A'), score: pendingHighScore.score, round: pendingHighScore.round };
+  highScores.push(entry);
+  highScores.sort((a, b) => b.score - a.score);
+  highScores = highScores.slice(0, 5);
+  highlightScoreIdx = highScores.indexOf(entry);
+  if (!FIXED_SEED) {
+    saved.set('highscores', highScores);
+    saved.set('lastInitials', entry.initials);
+  }
+  enteringInitials = false;
+  pendingHighScore = null;
+  inp.blur();
+  $('initials-wrap').classList.remove('show');
+  $('over-hint').innerHTML = 'Press <span class="key">Space</span> to play again · <span class="key">← →</span> to change round';
+  renderHighScores(highlightScoreIdx);
+  [523, 659, 784].forEach((f, i) => setTimeout(() => sound(f, 0.09, 'triangle', f * 1.02, 0.10), i * 55));
 }
 
 // --- HUD & Saved Campaign Helpers ---
@@ -2412,17 +2522,21 @@ function build() {
     roughness: 0.15,
   });
 
-  // --- Roving Arkanoid Geometric Enemies (4 classic types, sleek ~0.42 radius to weave cleanly through 1-brick gaps) ---
+  // --- Distinct Arkanoid / Revenge of DOH Enemy Types (4 shapes + 4 distinct movement styles) ---
+  // 0: Opopo Bouncer (Red Orb — drops & bounces off bricks/walls in arcs)
+  // 1: Pyradok Grid Stalker (Green Octahedron — orthogonal maze crawler hugging brick shelves to seek gaps)
+  // 2: Konerd Spiral Glider (Cyan Torus Ring — sweeping sinusoidal corkscrew weaver)
+  // 3: Tri-Sphere Seeker (Orange Icosahedron — 45° diagonal billiard ricocheter angling toward Vaus below bricks)
   enemyGeos = [
-    new THREE.BoxGeometry(0.62, 0.62, 0.62),
-    new THREE.OctahedronGeometry(0.45, 0),
-    new THREE.TorusGeometry(0.32, 0.12, 10, 20),
-    new THREE.IcosahedronGeometry(0.42, 0),
+    new THREE.SphereGeometry(0.42, 16, 12),
+    new THREE.OctahedronGeometry(0.46, 0),
+    new THREE.TorusGeometry(0.34, 0.13, 10, 20),
+    new THREE.IcosahedronGeometry(0.43, 0),
   ];
   const eColors = [PALETTE.red, PALETTE.green, PALETTE.cyan, PALETTE.orange];
   enemyMats = eColors.map(c => new THREE.MeshStandardMaterial({
     color: c, emissive: c, emissiveIntensity: _light ? 0.12 : 0.45,
-    roughness: 0.25, metalness: 0.55,
+    roughness: 0.22, metalness: 0.52,
   }));
 
   // --- Round 33 DOH Cyber-Moai Boss ---
@@ -2529,6 +2643,22 @@ function build() {
       lastPointerX = pointer.x;
     }
   });
+
+  // High-score initials input & save button (keeps Esc reaching the frame!)
+  const initInput = $('initials-input');
+  initInput.addEventListener('input', () => {
+    initInput.value = initInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+  });
+  initInput.addEventListener('keydown', e => {
+    if (e.code === 'Escape') { initInput.blur(); return; }
+    if (e.code === 'Enter') { e.preventDefault(); e.stopPropagation(); commitInitials(); return; }
+    e.stopPropagation();
+  });
+  $('initials-wrap').addEventListener('pointerdown', e => e.stopPropagation());
+  $('initials-save').addEventListener('click', e => { e.stopPropagation(); commitInitials(); });
+
+  loadHighScores();
+  renderHighScores();
 
   // Restore saved campaign round on title screen if present (skipped when #seed= is set)
   if (!FIXED_SEED) {
@@ -2733,6 +2863,10 @@ function reset() {
 }
 
 function screenInput(code) {
+  if (enteringInitials) {
+    if (code === 'Enter') commitInitials();
+    return true;
+  }
   if (ACTIONS.left.includes(code)) {
     selectedRound = (selectedRound + STAGES.length - 1) % STAGES.length;
     hasSavedRun = false;
@@ -2921,6 +3055,7 @@ function loseLife() {
     clearCampaign();
     selectedRound = roundIndex;
     updatePickerUI();
+    prepareEndHighScores(score, roundIndex + 1);
     return endRound(false, {
       title: 'GAME OVER',
       detail: `Reached Round ${roundIndex + 1} (${STAGES[roundIndex].name}) · Score ${formatScore(score)}`,
@@ -2951,15 +3086,27 @@ function spawnEnemy() {
   const sx = leftSide ? -4.2 : 4.2;
   if (leftSide) hatchAnimLeft = 1.0; else hatchAnimRight = 1.0;
   spawnBurst(sx, 0.48, TOP_Z + 0.18, PALETTE.cyan, 10, 4.2);
-  const type = (roundIndex + Math.floor(random() * 2)) % enemyGeos.length;
+  // Progressive enemy variety: R1 introduces Bouncer Orb + Grid Pyramid, R2 adds Spiral Ring, R3+ all 4 types
+  const maxTypes = roundIndex === 0 ? 2 : roundIndex === 1 ? 3 : enemyGeos.length;
+  const type = Math.floor(random() * maxTypes);
   const mesh = new THREE.Mesh(enemyGeos[type], enemyMats[type]);
-  mesh.position.set(sx, 0.48, TOP_Z + 0.6);
+  mesh.position.set(sx, 0.50, TOP_Z + 0.6);
   mesh.castShadow = true;
   scene.add(mesh);
+  const dir = random() < 0.5 ? -1 : 1;
+  const initVx = type === 0 ? dir * (1.8 + random() * 1.4)
+    : type === 1 ? 0
+    : type === 2 ? dir * 3.8
+    : dir * 3.1;
+  const initVz = type === 0 ? 1.4
+    : type === 1 ? 3.0
+    : type === 2 ? 2.1
+    : 2.7;
   enemies.push({
     mesh, x: sx, z: TOP_Z + 0.6,
-    vx: (random() < 0.5 ? -1 : 1) * 2.2, vz: 2.4,
-    type, age: 0, turnTimer: 0.9 + random() * 1.1,
+    vx: initVx, vz: initVz,
+    type, age: 0, phase: random() * Math.PI * 2,
+    patrolDir: dir, blockedTimer: 0, hop: 0, turnTimer: 0.9 + random() * 0.9,
   });
   sound(320, 0.14, 'triangle', 580, 0.08);
 }
@@ -2979,6 +3126,7 @@ function update(dt) {
         selectedRound = 0;
         updatePickerUI();
         playVictoryFanfare();
+        prepareEndHighScores(score, STAGES.length);
         return endRound(true, {
           title: 'DOH VANQUISHED',
           detail: `All 33 rounds cleared! Final score ${formatScore(score)}`,
@@ -3371,20 +3519,62 @@ function update(dt) {
   for (let i = enemies.length - 1; i >= 0; i--) {
     const e = enemies[i];
     e.age += dt;
-    e.turnTimer -= dt;
-    if (e.turnTimer <= 0) {
-      e.turnTimer = 0.8 + random() * 1.2;
-      e.vx = (random() < 0.5 ? -1 : 1) * (2.0 + random() * 1.5);
-      e.vz = 1.8 + random() * 1.1;
+    e.hop = Math.max(0, e.hop - dt * 2.2);
+
+    // Per-type classic Arkanoid / Revenge of DOH movement styles
+    if (e.type === 0) {
+      // Type 0 (Opopo Bouncer Orb): gravity pull down the arena, bouncing crisply in arcs off bricks & walls
+      e.vz = Math.min(6.2, e.vz + 5.6 * dt);
+      if (Math.abs(e.vx) < 1.2) e.vx = (e.vx >= 0 ? 1 : -1) * 1.9;
+    } else if (e.type === 1) {
+      // Type 1 (Pyradok Grid Stalker): crisp orthogonal descent; patrols horizontally only while blocked by bricks below
+      if (e.blockedTimer > 0) {
+        e.blockedTimer -= dt;
+        e.vx = e.patrolDir * 3.4;
+        e.vz = 0.7;
+      } else {
+        e.vx = 0;
+        e.vz = 3.1;
+      }
+    } else if (e.type === 2) {
+      // Type 2 (Konerd Spiral Glider): sweeping corkscrew sinusoidal weave
+      const w = e.age * 2.7 + e.phase;
+      e.vx = Math.cos(w) * 4.6;
+      e.vz = 2.0 + Math.sin(w) * 1.15;
+    } else {
+      // Type 3 (Tri-Sphere Diagonal Seeker): crisp 45° billiard ricochet; subtly homes toward Vaus once below brick wall
+      e.turnTimer -= dt;
+      if (e.turnTimer <= 0 && e.z > 1.8) {
+        e.turnTimer = 0.85 + random() * 0.65;
+        const aimDir = paddleX >= e.x ? 1 : -1;
+        e.vx = aimDir * (3.1 + random() * 0.9);
+        e.vz = 2.6 + random() * 0.7;
+      }
     }
+
     e.x += e.vx * dt;
     e.z += e.vz * dt;
 
     // Resolve enemies cleanly outside ALL bricks (2 passes of circle-vs-AABB separation so they never enter brick space)
     for (let pass = 0; pass < 2; pass++) {
-      if (e.x < -ARENA_HALF_W + ENEMY_R + 0.08) { e.x = -ARENA_HALF_W + ENEMY_R + 0.08; e.vx = Math.abs(e.vx); }
-      if (e.x > ARENA_HALF_W - ENEMY_R - 0.08) { e.x = ARENA_HALF_W - ENEMY_R - 0.08; e.vx = -Math.abs(e.vx); }
-      if (e.z < TOP_Z + ENEMY_R + 0.08) { e.z = TOP_Z + ENEMY_R + 0.08; e.vz = Math.abs(e.vz); }
+      if (e.x < -ARENA_HALF_W + ENEMY_R + 0.08) {
+        e.x = -ARENA_HALF_W + ENEMY_R + 0.08;
+        e.vx = Math.abs(e.vx);
+        e.patrolDir = 1;
+        if (e.type === 2) e.phase = -e.age * 2.7; // bank cleanly back right
+        if (e.type === 0) e.hop = Math.max(e.hop, 0.55);
+      }
+      if (e.x > ARENA_HALF_W - ENEMY_R - 0.08) {
+        e.x = ARENA_HALF_W - ENEMY_R - 0.08;
+        e.vx = -Math.abs(e.vx);
+        e.patrolDir = -1;
+        if (e.type === 2) e.phase = Math.PI - e.age * 2.7; // bank cleanly back left
+        if (e.type === 0) e.hop = Math.max(e.hop, 0.55);
+      }
+      if (e.z < TOP_Z + ENEMY_R + 0.08) {
+        e.z = TOP_Z + ENEMY_R + 0.08;
+        e.vz = Math.abs(e.vz);
+      }
 
       for (const br of bricks) {
         const cx = THREE.MathUtils.clamp(e.x, br.x - brickHW, br.x + brickHW);
@@ -3400,8 +3590,23 @@ function update(dt) {
             e.z += nz * push;
             if (Math.abs(nx) > Math.abs(nz)) {
               e.vx = nx > 0 ? Math.abs(e.vx) : -Math.abs(e.vx);
+              e.patrolDir = nx > 0 ? 1 : -1;
+              if (e.type === 2) e.phase = (nx > 0 ? 0 : Math.PI) - e.age * 2.7;
+            } else if (e.type === 0 && nz < 0) {
+              // Opopo Bouncer rebounds upward in a lively hop off brick tops!
+              e.vz = -4.3;
+              e.vx = (e.vx >= 0 ? 1 : -1) * (2.3 + random() * 1.3);
+              e.hop = 1.0;
+            } else if (e.type === 1 && nz < 0) {
+              // Pyradok Grid Stalker slides sideways along brick shelves hunting for a drop gap
+              e.blockedTimer = 0.14;
+              e.vz = 0.4;
+              e.vx = e.patrolDir * 3.4;
+            } else if (e.type === 3) {
+              // Tri-Sphere crisp billiard bounce off top/bottom brick face
+              e.vz = nz > 0 ? Math.abs(e.vz) : -Math.abs(e.vz) * 0.7;
+              if (Math.abs(e.vx) < 2.2) e.vx = (e.vx >= 0 ? 1 : -1) * 3.2;
             } else {
-              // Blocked above or below a brick: patrol horizontally to seek an open channel
               e.vz = nz > 0 ? Math.abs(e.vz) : Math.max(0.4, Math.abs(e.vz) * 0.35);
               if (Math.abs(e.vx) < 1.8) e.vx = (e.vx >= 0 ? 1 : -1) * 2.4;
             }
@@ -3412,6 +3617,7 @@ function update(dt) {
             if (ox < oz) {
               e.x += e.x < br.x ? -ox : ox;
               e.vx = e.x < br.x ? -Math.abs(e.vx) : Math.abs(e.vx);
+              e.patrolDir = e.x < br.x ? -1 : 1;
             } else {
               e.z += e.z < br.z ? -oz : oz;
             }
@@ -3432,7 +3638,8 @@ function update(dt) {
       }
     }
 
-    e.mesh.position.set(e.x, 0.48, e.z);
+    const hopY = e.type === 0 ? Math.sin(e.hop * Math.PI) * 0.44 : 0;
+    e.mesh.position.set(e.x, 0.50 + hopY, e.z);
 
     // Vaus contact destroys enemy harmlessly for +100 pts with full explosion (faithful to original Arkanoid!)
     if (Math.abs(e.z - PADDLE_Z) < 0.78 && Math.abs(e.x - paddleX) < paddleHW + 0.5) {
