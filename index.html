@@ -1044,8 +1044,7 @@ function makeDohTexture() {
 // --- Shared Geometries, Materials & Scene Objects ---
 let floorMesh, floorTextures, brickGeo, brickMats, silverDamagedMat, brickFlashMat;
 let paddleGroup, paddleBody, paddleCore, paddleCoreMat, paddleLeftCap, paddleRightCap, paddleLeftGun, paddleRightGun;
-let paddleHullMat, paddleHullBaseCol, paddleHullLaserCol, paddleCapMat;
-let paddleLaserRig, paddleLeftBarrel, paddleRightBarrel, paddleLeftFlash, paddleRightFlash, laserEmitterMat, laserFlashMat;
+let paddleLeftBarrel, paddleRightBarrel, paddleLeftFlash, paddleRightFlash, laserEmitterMat, laserFlashMat;
 let ballGeo, ballMat, trailGeo, trailMat;
 let capsuleGeo, capsuleMats = {};
 let laserGeo, laserMat;
@@ -1487,13 +1486,11 @@ function build() {
 
   // --- Sculpted Multi-Part 3D Vaus Paddle ---
   paddleGroup = new THREE.Group();
-  paddleHullBaseCol = _light ? mixHex(PALETTE.foreground, PALETTE.accent, 0.25) : mixHex(PALETTE.foreground, '#ffffff', 0.25);
-  paddleHullLaserCol = _light ? mixHex(PALETTE.foreground, PALETTE.red, 0.28) : mixHex(PALETTE.foreground, PALETTE.red, 0.36);
-  paddleHullMat = new THREE.MeshStandardMaterial({
-    color: paddleHullBaseCol.clone(),
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: _light ? mixHex(PALETTE.foreground, PALETTE.accent, 0.25) : mixHex(PALETTE.foreground, '#ffffff', 0.25),
     metalness: 0.65, roughness: 0.24,
   });
-  paddleCapMat = new THREE.MeshStandardMaterial({
+  const capMat = new THREE.MeshStandardMaterial({
     color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: _light ? 0.12 : 0.45,
     metalness: 0.45, roughness: 0.28,
   });
@@ -1503,7 +1500,7 @@ function build() {
   });
 
   // Center hull scaled dynamically to paddle width
-  paddleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.0, 16), paddleHullMat);
+  paddleBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.0, 16), hullMat);
   paddleBody.rotation.z = Math.PI / 2;
   paddleBody.scale.set(1, 1, 0.92);
   paddleBody.castShadow = true;
@@ -1522,17 +1519,17 @@ function build() {
     new THREE.Vector2(0.28, -0.14),
   ];
   const capGeo = new THREE.LatheGeometry(capPts, 16);
-  paddleLeftCap = new THREE.Mesh(capGeo, paddleCapMat);
+  paddleLeftCap = new THREE.Mesh(capGeo, capMat);
   paddleLeftCap.rotation.z = Math.PI / 2;
   paddleLeftCap.castShadow = true;
   paddleGroup.add(paddleLeftCap);
 
-  paddleRightCap = new THREE.Mesh(capGeo, paddleCapMat);
+  paddleRightCap = new THREE.Mesh(capGeo, capMat);
   paddleRightCap.rotation.z = -Math.PI / 2;
   paddleRightCap.castShadow = true;
   paddleGroup.add(paddleRightCap);
 
-  // --- Sculpted Laser Vaus Combat Rig & Twin Recoiling Cannons ---
+  // --- Sculpted Twin Recoiling Laser Cannons ---
   const armorMat = new THREE.MeshStandardMaterial({
     color: _light ? mixHex(PALETTE.muted, PALETTE.foreground, 0.28) : mixHex(PALETTE.foreground, PALETTE.muted, 0.40),
     metalness: 0.68, roughness: 0.26,
@@ -1552,59 +1549,6 @@ function build() {
   laserFlashMat = new THREE.MeshBasicMaterial({
     color: _light ? PALETTE.orange : PALETTE.yellow, transparent: true, opacity: 0.92,
   });
-
-  // Central swept armor cowling, reactor visor, crimson wing-strakes & hull collars
-  paddleLaserRig = new THREE.Group();
-  const cowlShape = new THREE.Shape();
-  cowlShape.moveTo(-0.88, -0.22);
-  cowlShape.lineTo(-0.76, 0.22);
-  cowlShape.lineTo(-0.28, 0.30);
-  cowlShape.lineTo(-0.18, 0.20);
-  cowlShape.lineTo(0.18, 0.20);
-  cowlShape.lineTo(0.28, 0.30);
-  cowlShape.lineTo(0.76, 0.22);
-  cowlShape.lineTo(0.88, -0.22);
-  cowlShape.lineTo(0.44, -0.27);
-  cowlShape.lineTo(-0.44, -0.27);
-  cowlShape.closePath();
-  const cowlGeo = new THREE.ExtrudeGeometry(cowlShape, {
-    depth: 0.13, bevelEnabled: true, bevelThickness: 0.032, bevelSize: 0.028, bevelSegments: 2,
-  });
-  cowlGeo.rotateX(-Math.PI / 2);
-  const cowlMesh = new THREE.Mesh(cowlGeo, armorMat);
-  cowlMesh.position.set(0, 0.16, 0.0);
-  cowlMesh.castShadow = true;
-  paddleLaserRig.add(cowlMesh);
-
-  // Glowing forward plasma reactor core in center visor notch
-  const reactorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.10, 0.24), laserEmitterMat);
-  reactorMesh.position.set(0, 0.29, -0.05);
-  paddleLaserRig.add(reactorMesh);
-
-  // Twin crimson combat stripes, sleek side wing-strakes & snug armored hull collars
-  const stripeGeo = new THREE.BoxGeometry(0.20, 0.05, 0.36);
-  const finGeo = new THREE.BoxGeometry(0.18, 0.09, 0.28);
-  const collarRingGeo = new THREE.TorusGeometry(0.295, 0.032, 10, 20);
-  for (const sx of [-1, 1]) {
-    const stripe = new THREE.Mesh(stripeGeo, trimRedMat);
-    stripe.position.set(sx * 0.72, 0.31, 0.02);
-    stripe.rotation.y = sx * -0.18;
-    paddleLaserRig.add(stripe);
-
-    const fin = new THREE.Mesh(finGeo, trimRedMat);
-    fin.position.set(sx * 0.88, 0.12, -0.08);
-    fin.rotation.y = sx * -0.28;
-    fin.rotation.z = sx * -0.14;
-    fin.castShadow = true;
-    paddleLaserRig.add(fin);
-
-    const ring = new THREE.Mesh(collarRingGeo, trimRedMat);
-    ring.rotation.y = Math.PI / 2;
-    ring.position.set(sx * 0.96, 0.0, 0.0);
-    paddleLaserRig.add(ring);
-  }
-  paddleLaserRig.visible = false;
-  paddleGroup.add(paddleLaserRig);
 
   // Sculpted LatheGeometry stepped twin cannon barrel + chunky turret housing + muzzle flash
   const barrelPts = [
@@ -2896,23 +2840,18 @@ function draw(dt) {
     }
   }
 
-  // Laser Vaus combat transformation, barrel recoil, reactor pulse & muzzle flash
+  // Twin Laser Cannons deploy, barrel recoil, emitter pulse & muzzle flash
   if (state !== 'paused') {
     laserDeploy = THREE.MathUtils.damp(laserDeploy, activePower === 'L' ? 1 : 0, 11, dt);
     laserRecoil = THREE.MathUtils.damp(laserRecoil, 0, 18, dt);
     laserFlash = Math.max(0, laserFlash - dt * 10);
   }
   const showLaser = laserDeploy > 0.02;
-  paddleLaserRig.visible = showLaser;
   paddleLeftGun.visible = showLaser;
   paddleRightGun.visible = showLaser;
-  paddleHullMat.color.copy(paddleHullBaseCol).lerp(paddleHullLaserCol, laserDeploy);
-  paddleCapMat.emissiveIntensity = (_light ? 0.12 : 0.45) + laserDeploy * (_light ? 0.14 : 0.35);
   if (showLaser) {
     const slideZ = (1 - laserDeploy) * 0.22;
     const liftY = (1 - laserDeploy) * -0.10;
-    paddleLaserRig.position.set(0, liftY, slideZ);
-    paddleLaserRig.scale.setScalar(0.65 + laserDeploy * 0.35);
     paddleLeftGun.position.set(-LASER_OFFSET, liftY, slideZ);
     paddleRightGun.position.set(LASER_OFFSET, liftY, slideZ);
     const barrelZ = -0.18 + (1 - laserDeploy) * 0.28 + laserRecoil * 0.15;
