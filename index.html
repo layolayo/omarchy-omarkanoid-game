@@ -48,10 +48,10 @@
   #help table { margin: 12px auto; border-spacing: 18px 5px; font-size: 16px; text-align: left; }
   .cap-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; font-size: 13px; }
   .cap-chip { padding: 3px 8px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--foreground) 20%, transparent); background: color-mix(in srgb, var(--muted) 25%, var(--background)); }
-  .hs-box { margin: 12px auto 8px; padding: 10px 16px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 20%, var(--background)); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); max-width: 360px; }
+  .hs-box { margin: 12px auto 8px; padding: 10px 16px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 20%, var(--background)); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); max-width: 390px; }
   .hs-title { font-size: 12px; letter-spacing: 3px; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
   .hs-table { width: 100%; border-collapse: collapse; font-size: 14px; letter-spacing: 1px; }
-  .hs-table td { padding: 2px 6px; }
+  .hs-table td { padding: 2px 6px; white-space: nowrap; }
   .hs-table td.hs-rank { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); text-align: left; width: 28px; }
   .hs-table td.hs-name { font-weight: 800; color: var(--foreground); text-align: left; letter-spacing: 3px; }
   .hs-table td.hs-rnd { color: color-mix(in srgb, var(--foreground) 62%, var(--background)); text-align: center; font-size: 12px; }
@@ -1798,7 +1798,7 @@ function renderHighScores(highlightIdx = -1) {
     `<tr class="${i === highlightIdx ? 'hs-new' : ''}">` +
     `<td class="hs-rank">${i + 1}.</td>` +
     `<td class="hs-name">${e.initials}</td>` +
-    `<td class="hs-rnd">R${String(e.round).padStart(2, '0')}</td>` +
+    `<td class="hs-rnd">ROUND ${e.round}</td>` +
     `<td class="hs-pts">${formatScore(e.score)}</td>` +
     `</tr>`
   ).join('');
