@@ -10,13 +10,14 @@
   canvas { display: block; }
   #hud { position: fixed; inset: 14px 20px auto 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 18px; pointer-events: none; z-index: 5; }
   .hud-group { display: flex; align-items: center; gap: 16px; }
-  .hud-pill { padding: 4px 10px; border-radius: 6px; background: color-mix(in srgb, var(--background) 78%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); letter-spacing: 1px; }
+  .hud-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 6px; background: color-mix(in srgb, var(--background) 78%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent); letter-spacing: 1px; }
   #score { font-weight: 700; color: var(--foreground); font-size: 20px; }
   #round-label { color: var(--accent); font-weight: 700; }
   #power-badge { color: var(--yellow); font-weight: 700; opacity: 0; transition: opacity 0.2s; }
   #power-badge.active { opacity: 1; }
-  #lives { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; }
-  .life-pip { display: inline-block; width: 18px; height: 7px; border-radius: 4px; background: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 40%, transparent); }
+  #lives { display: inline-flex; gap: 6px; align-items: center; }
+  .life-pip { display: inline-flex; align-items: center; filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--background) 75%, transparent)); }
+  .life-pip svg { width: 32px; height: 11px; display: block; }
   #boss-bar-wrap { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); width: min(320px, 42vw); pointer-events: none; display: none; text-align: center; z-index: 5; }
   #boss-bar-wrap.show { display: block; }
   #boss-bar-title { font-size: 12px; letter-spacing: 3px; color: var(--red); margin-bottom: 4px; font-weight: 700; }
@@ -56,7 +57,7 @@
 <div id="hud">
   <div class="hud-group">
     <span class="hud-pill"><span class="dim">SCORE</span> <span id="score">0</span></span>
-    <span class="hud-pill" id="round-label">R01/33</span>
+    <span class="hud-pill" id="round-label">ROUND 1</span>
     <span class="hud-pill" id="power-badge">LASER</span>
   </div>
   <div class="hud-group">
@@ -1481,6 +1482,34 @@ function makePortalSpillTexture() {
   return tex;
 }
 
+function makePitEdgeTexture() {
+  const w = 512, h = 64;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const cRed = new THREE.Color(PALETTE.red);
+  const cAcc = new THREE.Color(PALETTE.accent);
+  const rgba = (col, a) => `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${a})`;
+
+  // Subtle glowing open-pit containment aura fading gently down into deep space
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.00, rgba(cRed, 0));
+  g.addColorStop(0.22, rgba(cRed, _light ? 0.34 : 0.42));
+  g.addColorStop(0.32, rgba(cAcc, _light ? 0.22 : 0.28));
+  g.addColorStop(1.00, rgba(cRed, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Crisp subtle segmented warning dashes right along the deck threshold line
+  ctx.fillStyle = rgba(cRed, _light ? 0.55 : 0.72);
+  for (let x = 14; x < w - 14; x += 28) {
+    ctx.fillRect(x, 14, 14, 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // --- Shared Geometries, Materials & Scene Objects ---
 let floorMesh, floorTextures, brickGeo, brickMats, silverDamagedMat, brickFlashMat;
 let paddleGroup, paddleBody, paddleCore, paddleCoreMat, paddleLeftCap, paddleRightCap, paddleLeftGun, paddleRightGun;
@@ -1625,8 +1654,16 @@ function updatePickerUI() {
   $('resume-hint').classList.toggle('show', hasSavedRun && !FIXED_SEED);
 }
 
+const VAUS_PIP_SVG = '<svg viewBox="0 0 34 12" aria-hidden="true">' +
+  '<path d="M5,2 L29,2 L29,10 L5,10 Z" fill="var(--foreground)" opacity="0.92"/>' +
+  '<rect x="6" y="2.4" width="22" height="2" rx="1" fill="#ffffff" opacity="0.28"/>' +
+  '<rect x="9" y="4.6" width="16" height="2.8" rx="1.4" fill="var(--accent)"/>' +
+  '<path d="M5,1.6 L6.4,1.6 L6.4,10.4 L5,10.4 C2.2,10.4 0.8,8.5 0.8,6 C0.8,3.5 2.2,1.6 5,1.6 Z" fill="var(--red)"/>' +
+  '<path d="M29,1.6 L27.6,1.6 L27.6,10.4 L29,10.4 C31.8,10.4 33.2,8.5 33.2,6 C33.2,3.5 31.8,1.6 29,1.6 Z" fill="var(--red)"/>' +
+  '</svg>';
+
 function updateHUD() {
-  $('round-label').textContent = `R${String(roundIndex + 1).padStart(2, '0')}/${STAGES.length}`;
+  $('round-label').textContent = `ROUND ${roundIndex + 1}`;
   const badge = $('power-badge');
   if (warpOpen) {
     badge.textContent = 'WARP OPEN >>';
@@ -1648,6 +1685,7 @@ function updateHUD() {
     for (let i = 0; i < shown; i++) {
       const pip = document.createElement('span');
       pip.className = 'life-pip';
+      pip.innerHTML = VAUS_PIP_SVG;
       livesEl.appendChild(pip);
     }
   }
@@ -1895,14 +1933,60 @@ function build() {
     }
   }
   const cornerGeo = new THREE.OctahedronGeometry(WALL_R * 1.55, 0);
+  const botTermGeo = new THREE.CylinderGeometry(WALL_R * 1.05, WALL_R * 1.38, 0.68, 14);
+  const botFlangeGeo = new THREE.BoxGeometry(0.62, 0.34, 0.44);
+  const botEmitterMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.red, emissive: PALETTE.red, emissiveIntensity: _light ? 0.25 : 0.95,
+    roughness: 0.2,
+  });
   for (const sx of [-1, 1]) {
     const topCorner = new THREE.Mesh(cornerGeo, jointMat);
     topCorner.position.set(sx * (ARENA_HALF_W + WALL_R), WALL_R, TOP_Z - WALL_R);
     scene.add(topCorner);
-    const botCap = new THREE.Mesh(new THREE.SphereGeometry(WALL_R * 1.15, 14, 10), jointMat);
-    botCap.position.set(sx * (ARENA_HALF_W + WALL_R), WALL_R, BOTTOM_Z);
-    scene.add(botCap);
+
+    // Sculpted bottom rail emitter terminal (replaces bare end sphere)
+    const term = new THREE.Mesh(botTermGeo, frameMat);
+    term.rotation.x = Math.PI / 2;
+    term.position.set(sx * (ARENA_HALF_W + WALL_R), WALL_R, BOTTOM_Z + 0.14);
+    term.castShadow = true;
+    scene.add(term);
+
+    const termCollar = new THREE.Mesh(collarGeo, jointMat);
+    termCollar.position.set(sx * (ARENA_HALF_W + WALL_R), WALL_R, BOTTOM_Z - 0.16);
+    scene.add(termCollar);
+
+    const flange = new THREE.Mesh(botFlangeGeo, strutMat);
+    flange.position.set(sx * (ARENA_HALF_W + WALL_R - 0.34), 0.17, BOTTOM_Z + 0.24);
+    flange.rotation.y = sx * 0.26;
+    scene.add(flange);
+
+    const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.24), botEmitterMat);
+    emitter.position.set(sx * (ARENA_HALF_W - 0.04), 0.19, BOTTOM_Z + 0.16);
+    scene.add(emitter);
   }
+
+  // Recessed metallic open-pit threshold sill + feathered warning boundary along bottom edge
+  const pitSill = new THREE.Mesh(
+    new THREE.BoxGeometry(ARENA_W + WALL_R * 2.2, 0.16, 0.44),
+    strutMat,
+  );
+  pitSill.position.set(0, -0.07, BOTTOM_Z + 0.16);
+  scene.add(pitSill);
+
+  const pitTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(ARENA_W + 0.1, 0.06, 0.10),
+    frameMat,
+  );
+  pitTrim.position.set(0, -0.01, BOTTOM_Z + 0.04);
+  scene.add(pitTrim);
+
+  const pitGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(ARENA_W, 1.35),
+    new THREE.MeshBasicMaterial({ map: makePitEdgeTexture(), transparent: true, depthWrite: false }),
+  );
+  pitGlow.rotation.x = -Math.PI / 2;
+  pitGlow.position.set(0, 0.014, BOTTOM_Z + 0.42);
+  scene.add(pitGlow);
 
   // --- Sculpted Twin Top Enemy Deployment Portals (Overhead Split Blast Doors + Swirling Energy Vortex + Beacons) ---
   const portalCoreTex = makePortalCoreTexture();
