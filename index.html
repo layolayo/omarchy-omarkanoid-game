@@ -1430,6 +1430,57 @@ function makeMoonTexture() {
   return tex;
 }
 
+function makePortalCoreTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const cx = 64, cy = 64;
+  const cCyan = new THREE.Color(PALETTE.cyan);
+  const cAcc = new THREE.Color(PALETTE.accent);
+  const cMag = new THREE.Color(PALETTE.magenta);
+  const rgba = (col, a) => `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${a})`;
+
+  // Radial plasma core glow
+  const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 60);
+  g.addColorStop(0, _light ? rgba(cCyan, 0.95) : 'rgba(255,255,255,0.98)');
+  g.addColorStop(0.28, rgba(cCyan, 0.92));
+  g.addColorStop(0.62, rgba(cAcc, 0.58));
+  g.addColorStop(0.88, rgba(cMag, 0.22));
+  g.addColorStop(1, rgba(cMag, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+
+  // Crisp rotating energy arcs & vortex ribs
+  ctx.lineWidth = 3.5;
+  for (let i = 0; i < 4; i++) {
+    const a0 = (i / 4) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? rgba(cCyan, 0.85) : rgba(cMag, 0.7);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24 + (i % 2) * 14, a0, a0 + Math.PI * 0.65);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makePortalSpillTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const col = new THREE.Color(PALETTE.cyan);
+  const rr = Math.round(col.r * 255), gg = Math.round(col.g * 255), bb = Math.round(col.b * 255);
+  const g = ctx.createRadialGradient(64, 14, 6, 64, 26, 98);
+  g.addColorStop(0, `rgba(${rr},${gg},${bb},0.92)`);
+  g.addColorStop(0.42, `rgba(${rr},${gg},${bb},0.38)`);
+  g.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 // --- Shared Geometries, Materials & Scene Objects ---
 let floorMesh, floorTextures, brickGeo, brickMats, silverDamagedMat, brickFlashMat;
 let paddleGroup, paddleBody, paddleCore, paddleCoreMat, paddleLeftCap, paddleRightCap, paddleLeftGun, paddleRightGun;
@@ -1439,7 +1490,7 @@ let capsuleGeo, capsuleMats = {};
 let laserGeo, laserMat;
 let enemyGeos = [], enemyMats = [];
 let boomRingGeo, boomOrbGeo, boomShardGeo, explosions = [];
-let hatchLeftDoor, hatchRightDoor, hatchLeftGlow, hatchRightGlow;
+let enemyPortals = [];
 let warpGateBar, warpGateGlowMat;
 let bossGroup, bossHeadMat, bossEyeLeft, bossEyeRight, bossMouthMat, bossMouthMesh, bossAuraMesh, bossBoltGeo, bossBoltMat;
 let particleSystem, particlePos, particleCol, particles = [];
@@ -1815,12 +1866,23 @@ function build() {
   warpPortal.position.set(ARENA_HALF_W + WALL_R * 0.5, WALL_R, (warpTopZ + warpBotZ) / 2);
   scene.add(warpPortal);
 
-  // Top rail with twin Enemy Hatches
-  const topRail = new THREE.Mesh(new THREE.CylinderGeometry(WALL_R, WALL_R, ARENA_W + WALL_R * 2, 16), frameMat);
-  topRail.rotation.z = Math.PI / 2;
-  topRail.position.set(0, WALL_R, TOP_Z - WALL_R);
-  topRail.castShadow = true;
-  scene.add(topRail);
+  // Top rail cleanly segmented around the twin Enemy Deployment Portals
+  const portalHalfSpan = 1.26;
+  const topRailLeftEdge = -ARENA_HALF_W - WALL_R;
+  const topRailRightEdge = ARENA_HALF_W + WALL_R;
+  const topSegments = [
+    [topRailLeftEdge, -4.2 - portalHalfSpan],
+    [-4.2 + portalHalfSpan, 4.2 - portalHalfSpan],
+    [4.2 + portalHalfSpan, topRailRightEdge],
+  ];
+  for (const [x0, x1] of topSegments) {
+    const len = x1 - x0;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(WALL_R, WALL_R, len, 16), frameMat);
+    seg.rotation.z = Math.PI / 2;
+    seg.position.set((x0 + x1) / 2, WALL_R, TOP_Z - WALL_R);
+    seg.castShadow = true;
+    scene.add(seg);
+  }
 
   // Decorative Collar Rings along rails & glowing corner nodes
   const collarGeo = new THREE.TorusGeometry(WALL_R * 1.18, 0.08, 10, 20);
@@ -1842,26 +1904,113 @@ function build() {
     scene.add(botCap);
   }
 
-  // Twin Top Enemy Hatches
-  const hatchFrameGeo = new THREE.BoxGeometry(2.3, 0.84, 0.92);
-  const hatchDoorGeo = new THREE.BoxGeometry(1.9, 0.44, 0.72);
-  const hatchGlowGeo = new THREE.PlaneGeometry(1.85, 0.65);
-  const hatchXPositions = [-4.2, 4.2];
-  hatchXPositions.forEach((hx, idx) => {
-    const housing = new THREE.Mesh(hatchFrameGeo, strutMat);
-    housing.position.set(hx, 0.42, TOP_Z - WALL_R);
-    scene.add(housing);
-    const door = new THREE.Mesh(hatchDoorGeo, frameMat);
-    door.position.set(hx, 0.44, TOP_Z - WALL_R + 0.14);
-    scene.add(door);
-    const glowMat = new THREE.MeshBasicMaterial({ color: PALETTE.cyan, transparent: true, opacity: 0.18 });
-    const glow = new THREE.Mesh(hatchGlowGeo, glowMat);
-    glow.rotation.x = -Math.PI / 2;
-    glow.position.set(hx, 0.04, TOP_Z + 0.35);
-    scene.add(glow);
-    if (idx === 0) { hatchLeftDoor = door; hatchLeftGlow = glowMat; }
-    else { hatchRightDoor = door; hatchRightGlow = glowMat; }
+  // --- Sculpted Twin Top Enemy Deployment Portals (Overhead Split Blast Doors + Swirling Energy Vortex + Beacons) ---
+  const portalCoreTex = makePortalCoreTexture();
+  const portalSpillTex = makePortalSpillTexture();
+  const portalCavityMat = new THREE.MeshBasicMaterial({
+    color: _light ? mixHex(PALETTE.muted, PALETTE.background, 0.35) : mixHex(PALETTE.background, '#000000', 0.72),
   });
+  const portalDoorMat = new THREE.MeshStandardMaterial({
+    color: mixHex(PALETTE.foreground, PALETTE.muted, _light ? 0.25 : 0.32),
+    metalness: 0.74, roughness: 0.22,
+  });
+  const portalLipMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: _light ? 0.28 : 1.0,
+    roughness: 0.18,
+  });
+  const portalPylonGeo = new THREE.BoxGeometry(0.30, 0.78, 1.04);
+  const portalBackLipGeo = new THREE.BoxGeometry(2.58, 0.66, 0.24);
+  const portalCavityGeo = new THREE.BoxGeometry(2.04, 0.24, 0.84);
+  const portalDoorGeo = new THREE.BoxGeometry(0.99, 0.22, 0.76);
+  const portalDoorLipGeo = new THREE.BoxGeometry(0.11, 0.25, 0.78);
+  const portalDoorRibGeo = new THREE.BoxGeometry(0.58, 0.08, 0.16);
+  const portalBeaconGeo = new THREE.SphereGeometry(0.115, 10, 8);
+  const portalCoreGeo = new THREE.PlaneGeometry(1.94, 0.84);
+  const portalSpillGeo = new THREE.PlaneGeometry(2.65, 1.45);
+
+  enemyPortals = [];
+  for (const hx of [-4.2, 4.2]) {
+    const portalGroup = new THREE.Group();
+    portalGroup.position.set(hx, 0, TOP_Z - WALL_R);
+
+    // Sculpted open-top U-frame: armored side pylons, rear bulkhead lip & top-rail collar rings
+    for (const sx of [-1, 1]) {
+      const pylon = new THREE.Mesh(portalPylonGeo, frameMat);
+      pylon.position.set(sx * 1.15, 0.39, 0.02);
+      pylon.castShadow = true;
+      portalGroup.add(pylon);
+
+      const railCollar = new THREE.Mesh(collarGeo, jointMat);
+      railCollar.rotation.y = Math.PI / 2;
+      railCollar.position.set(sx * portalHalfSpan, WALL_R, 0);
+      portalGroup.add(railCollar);
+    }
+
+    const backWall = new THREE.Mesh(portalBackLipGeo, frameMat);
+    backWall.position.set(0, 0.35, -0.44);
+    backWall.castShadow = true;
+    portalGroup.add(backWall);
+
+    // Deep dark recessed launch bay beneath the sliding doors
+    const cavity = new THREE.Mesh(portalCavityGeo, portalCavityMat);
+    cavity.position.set(0, 0.14, 0.06);
+    portalGroup.add(cavity);
+
+    // Swirling glowing energy vortex core inside the open bay (faces upward cleanly toward camera!)
+    const coreMat = new THREE.MeshBasicMaterial({
+      map: portalCoreTex, transparent: true, opacity: 0.65, depthWrite: false,
+    });
+    const core = new THREE.Mesh(portalCoreGeo, coreMat);
+    core.rotation.x = -Math.PI / 2;
+    core.position.set(0, 0.29, 0.08);
+    portalGroup.add(core);
+
+    // Twin horizontally-sliding armored blast doors sitting flush across the top chute
+    const makeDoorLeaf = sx => {
+      const leaf = new THREE.Group();
+      const panel = new THREE.Mesh(portalDoorGeo, portalDoorMat);
+      panel.castShadow = true;
+      leaf.add(panel);
+      // Glowing cyan airlock seam lip along the meeting edge
+      const lip = new THREE.Mesh(portalDoorLipGeo, portalLipMat);
+      lip.position.set(-sx * 0.46, 0.01, 0);
+      leaf.add(lip);
+      // Recessed metallic blast ribs across top of each door
+      for (const rz of [-0.18, 0.18]) {
+        const rib = new THREE.Mesh(portalDoorRibGeo, strutMat);
+        rib.position.set(sx * 0.10, 0.11, rz);
+        leaf.add(rib);
+      }
+      leaf.position.set(sx * 0.50, 0.44, 0.08);
+      portalGroup.add(leaf);
+      return leaf;
+    };
+    const doorL = makeDoorLeaf(-1);
+    const doorR = makeDoorLeaf(1);
+
+    // Twin glowing status indicator beacons on top of the left & right pylons
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: PALETTE.cyan, emissive: PALETTE.cyan, emissiveIntensity: _light ? 0.25 : 0.9,
+      roughness: 0.18,
+    });
+    for (const sx of [-1, 1]) {
+      const beacon = new THREE.Mesh(portalBeaconGeo, beaconMat);
+      beacon.position.set(sx * 1.15, 0.85, 0.12);
+      portalGroup.add(beacon);
+    }
+
+    // Soft feathered energy spill light onto the playfield deck right below the portal mouth
+    const spillMat = new THREE.MeshBasicMaterial({
+      map: portalSpillTex, transparent: true, opacity: 0.22, depthWrite: false,
+    });
+    const spill = new THREE.Mesh(portalSpillGeo, spillMat);
+    spill.rotation.x = -Math.PI / 2;
+    spill.position.set(0, 0.03, WALL_R + 0.62);
+    portalGroup.add(spill);
+
+    scene.add(portalGroup);
+    enemyPortals.push({ doorL, doorR, core, coreMat, spillMat, beaconMat });
+  }
 
   // Subtle flanking Omarchy architectural wing struts outside rails (gives widescreen polish)
   const wingGeo = new THREE.BoxGeometry(1.1, 0.16, ARENA_D - 3.6);
@@ -2668,6 +2817,7 @@ function spawnEnemy() {
   const leftSide = random() < 0.5;
   const sx = leftSide ? -4.2 : 4.2;
   if (leftSide) hatchAnimLeft = 1.0; else hatchAnimRight = 1.0;
+  spawnBurst(sx, 0.48, TOP_Z + 0.18, PALETTE.cyan, 10, 4.2);
   const type = (roundIndex + Math.floor(random() * 2)) % enemyGeos.length;
   const mesh = new THREE.Mesh(enemyGeos[type], enemyMats[type]);
   mesh.position.set(sx, 0.48, TOP_Z + 0.6);
@@ -3333,13 +3483,37 @@ function draw(dt) {
     }
   }
 
-  // Top enemy hatch slide animation
-  hatchAnimLeft = Math.max(0, hatchAnimLeft - dt * 1.4);
-  hatchAnimRight = Math.max(0, hatchAnimRight - dt * 1.4);
-  hatchLeftDoor.position.y = 0.44 - hatchAnimLeft * 0.35;
-  hatchRightDoor.position.y = 0.44 - hatchAnimRight * 0.35;
-  hatchLeftGlow.opacity = 0.14 + hatchAnimLeft * 0.72;
-  hatchRightGlow.opacity = 0.14 + hatchAnimRight * 0.72;
+  // Top enemy deployment portals: horizontal split blast doors, vortex core & warning beacons
+  if (state !== 'paused') {
+    hatchAnimLeft = Math.max(0, hatchAnimLeft - dt * 0.95);
+    hatchAnimRight = Math.max(0, hatchAnimRight - dt * 0.95);
+  }
+  const hatchAnims = [hatchAnimLeft, hatchAnimRight];
+  for (let i = 0; i < enemyPortals.length; i++) {
+    const p = enemyPortals[i];
+    const a = hatchAnims[i];
+    // Smooth trapezoid curve: snap open quickly, hold open while enemy exits, slide cleanly shut
+    const open = a <= 0 ? 0 : a > 0.78 ? (1 - a) / 0.22 : a < 0.35 ? a / 0.35 : 1;
+    const ease = open * open * (3 - 2 * open);
+    const doorX = 0.50 + ease * 0.46;
+    p.doorL.position.x = -doorX;
+    p.doorR.position.x = doorX;
+    p.doorL.scale.x = 1 - ease * 0.68;
+    p.doorR.scale.x = 1 - ease * 0.68;
+    const idlePulse = 0.5 + 0.5 * Math.sin(t * 2.8 + i * 1.7);
+    p.core.rotation.z = t * (0.9 + ease * 4.5) * (i === 0 ? 1 : -1);
+    p.coreMat.opacity = 0.35 + idlePulse * 0.15 + ease * 0.62;
+    p.spillMat.opacity = (_light ? 0.14 : 0.20) + idlePulse * 0.08 + ease * (_light ? 0.52 : 0.72);
+    if (ease > 0.05) {
+      p.beaconMat.color.set(PALETTE.orange);
+      p.beaconMat.emissive.set(PALETTE.yellow);
+      p.beaconMat.emissiveIntensity = (_light ? 0.55 : 1.4) + Math.sin(t * 24) * 0.45;
+    } else {
+      p.beaconMat.color.set(PALETTE.cyan);
+      p.beaconMat.emissive.set(PALETTE.cyan);
+      p.beaconMat.emissiveIntensity = (_light ? 0.18 : 0.55) + idlePulse * 0.30;
+    }
+  }
 
   // Break Warp Gate slide & pulse
   warpAnim = THREE.MathUtils.damp(warpAnim, warpOpen ? 1 : 0, 8, dt);
